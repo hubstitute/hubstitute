@@ -25,7 +25,8 @@ import org.springframework.security.web.SecurityFilterChain;
  *
  * <p>Endpoints decide themselves whether they need a caller, so that each can answer like GitHub
  * does. The only rules here: the {@code /_hubstitute} admin API (except health) and GitHub
- * Enterprise Server's {@code /admin} endpoints need a site admin.
+ * Enterprise Server's {@code /admin} endpoints need a site admin. Those are named one by one: a
+ * user called {@code admin} may have repositories, whose git URLs start with {@code /admin/}.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
@@ -60,7 +61,11 @@ public class SecurityConfiguration {
             authorize
                 .requestMatchers("/_hubstitute/health", "/_hubstitute/health/**")
                 .permitAll()
-                .requestMatchers("/_hubstitute/**", "/admin/**")
+                .requestMatchers(
+                    "/_hubstitute/**",
+                    "/admin/users",
+                    "/admin/users/*/authorizations",
+                    "/admin/organizations")
                 .hasRole(AccountAuthenticationToken.ADMIN_ROLE)
                 .anyRequest()
                 .permitAll())

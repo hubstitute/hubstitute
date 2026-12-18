@@ -1,0 +1,61 @@
+package eu.vnagy.hubstitute.core.repo;
+
+import eu.vnagy.hubstitute.core.account.Account;
+import io.ebean.Database;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+
+@org.springframework.stereotype.Repository
+public class RepoRepository {
+
+  private final Database database;
+
+  public RepoRepository(Database database) {
+    this.database = database;
+  }
+
+  /** By owner login and name, both case-insensitively, as on GitHub. */
+  public Optional<Repo> find(String ownerLogin, String name) {
+    return database
+        .find(Repo.class)
+        .fetch("owner")
+        .where()
+        .eq("owner.loginKey", Account.loginKey(ownerLogin))
+        .eq("nameKey", Repo.nameKey(name))
+        .findOneOrEmpty();
+  }
+
+  /** Of the given IDs, those that have a repository. */
+  public Set<Long> existingIds(Set<Long> ids) {
+    if (ids.isEmpty()) {
+      return Set.of();
+    }
+    return Set.copyOf(database.find(Repo.class).where().idIn(ids).findIds());
+  }
+
+  public int count(Account owner, RepoVisibility visibility) {
+    return database
+        .find(Repo.class)
+        .where()
+        .eq("owner", owner)
+        .eq("visibility", visibility)
+        .findCount();
+  }
+
+  /**
+   * Records a push. An update query, so that it doesn't count as a change to the repository's
+   * metadata ({@code updated_at}, the optimistic-locking version).
+   */
+  public void setPushedAt(long id, Instant pushedAt) {
+    database.update(Repo.class).set("pushedAt", pushedAt).where().idEq(id).update();
+  }
+
+  public void save(Repo repo) {
+    database.save(repo);
+  }
+
+  public void delete(Repo repo) {
+    database.delete(repo);
+  }
+}

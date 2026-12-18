@@ -2,7 +2,6 @@ package eu.vnagy.hubstitute.server.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import eu.vnagy.hubstitute.core.persistence.EbeanConfiguration;
 import eu.vnagy.hubstitute.server.testsupport.IntegrationTest;
 import io.ebean.Database;
 import io.ebean.DatabaseBuilder;
@@ -62,7 +61,6 @@ class SchemaTest extends IntegrationTest {
               .ddlRun(true)
               .ddlCreateOnly(true)
               .defaultDatabase(false);
-      EbeanConfiguration.ENTITIES.forEach(builder::addClass);
       builder.build().shutdown();
     } finally {
       ebeanSchema.destroy();

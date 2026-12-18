@@ -31,6 +31,11 @@ public final class Bootstrap {
     return token;
   }
 
+  /** The login of a token's user. */
+  public String login(Token token) {
+    return api.get("/user", token).json().get("login").asString();
+  }
+
   /** A user a site admin created, who hasn't logged in yet. Returns the login. */
   public String createdUser(String loginPrefix) {
     String login = Logins.unique(loginPrefix);

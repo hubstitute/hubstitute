@@ -1,5 +1,8 @@
 package eu.vnagy.hubstitute.core.api;
 
+import java.io.UncheckedIOException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,10 +17,18 @@ import tools.jackson.databind.DatabindException;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+  private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
   @ExceptionHandler(ApiException.class)
   ResponseEntity<GitHubErrors.Body> apiException(ApiException e) {
-    return ResponseEntity.status(e.status())
-        .body(GitHubErrors.body(e.status(), e.getMessage(), e.errors()));
+    return ResponseEntity.status(e.status()).body(GitHubErrors.body(e));
+  }
+
+  /** Git storage failing: GitHub's {@code 500}, logged. */
+  @ExceptionHandler(UncheckedIOException.class)
+  ResponseEntity<GitHubErrors.Body> storageFailure(Exception e) {
+    log.error("Storage failure", e);
+    return apiException(new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Server Error"));
   }
 
   /**

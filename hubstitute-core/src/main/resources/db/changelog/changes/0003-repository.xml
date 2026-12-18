@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- Repositories. Their refs and objects live in git only (DESIGN.md §6). -->
+  <changeSet id="0003-repository" author="vilmos.nagy">
+    <createTable tableName="repository">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_repository" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="owner_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_repository_owner_id" references="account(id)"/>
+      </column>
+      <column name="name" type="varchar(100)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="name_key" type="varchar(100)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="description" type="varchar(1024)"/>
+      <column name="homepage" type="varchar(2048)"/>
+      <column name="visibility" type="varchar(20)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="has_issues" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="has_projects" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="has_wiki" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="has_discussions" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="has_pull_requests" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="pull_request_creation_policy" type="varchar(30)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="is_template" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="archived" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allow_squash_merge" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allow_merge_commit" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allow_rebase_merge" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allow_auto_merge" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allow_update_branch" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allow_forking" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="delete_branch_on_merge" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="web_commit_signoff_required" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="squash_merge_commit_title" type="varchar(30)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="squash_merge_commit_message" type="varchar(30)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="merge_commit_title" type="varchar(30)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="merge_commit_message" type="varchar(30)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="pushed_at" type="timestamp with time zone"/>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="repository" columnNames="owner_id, name_key"
+        constraintName="uq_repository_owner_id_name_key"/>
+  </changeSet>
+
+</databaseChangeLog>

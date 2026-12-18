@@ -1,6 +1,7 @@
 package eu.vnagy.hubstitute.core.config;
 
 import java.net.URI;
+import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -9,11 +10,16 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param externalUrl the base URL clients reach hubstitute at. Every URL in a response is built
  *     from it, because hubstitute usually runs behind a port mapping or an ingress (DESIGN.md §4).
+ * @param dataDir where hubstitute keeps what isn't in the database: the bare git repositories,
+ *     under {@code repositories/} (DESIGN.md §6). Relative paths are resolved against the working
+ *     directory.
  * @param auth identity settings (DESIGN.md §5)
  */
 @ConfigurationProperties("hubstitute")
 public record HubstituteProperties(
-    @DefaultValue("http://localhost:8080") URI externalUrl, @DefaultValue Auth auth) {
+    @DefaultValue("http://localhost:8080") URI externalUrl,
+    @DefaultValue("data") Path dataDir,
+    @DefaultValue Auth auth) {
 
   /**
    * @param issuerUri the OIDC issuer. Mandatory: it's the only way the first user gets in. Tokens

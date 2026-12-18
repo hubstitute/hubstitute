@@ -1,9 +1,11 @@
 package eu.vnagy.hubstitute.core.auth;
 
 import eu.vnagy.hubstitute.core.api.GitHubErrors;
+import eu.vnagy.hubstitute.core.git.GitPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
@@ -34,6 +36,10 @@ public class GitHubAuthenticationErrors implements AuthenticationEntryPoint, Acc
           case InvalidIdentityException invalid -> invalid.getMessage();
           default -> GitHubErrors.BAD_CREDENTIALS;
         };
+    if (GitPaths.matches(request)) {
+      // Lets git ask for other credentials.
+      response.setHeader(HttpHeaders.WWW_AUTHENTICATE, GitPaths.BASIC_CHALLENGE);
+    }
     errors.write(response, HttpStatus.UNAUTHORIZED, message);
   }
 

@@ -8,14 +8,16 @@ import eu.vnagy.hubstitute.core.api.ApiUrls;
 import eu.vnagy.hubstitute.core.github.model.OrgMembership;
 import eu.vnagy.hubstitute.core.github.model.OrganizationFull;
 import eu.vnagy.hubstitute.core.github.model.OrganizationSimple;
+import eu.vnagy.hubstitute.core.repo.RepoVisibility;
 import java.net.URI;
 import org.springframework.stereotype.Component;
 
 /**
  * Turns organisations and memberships into GitHub's representations.
  *
- * <p>As for users, what hubstitute doesn't model yet is constant: counts are 0, settings have
- * GitHub's defaults for a new organisation. Organisation IDs are 32-bit in GitHub's description.
+ * <p>As for users, what hubstitute doesn't model yet is constant: counts other than repositories
+ * are 0, settings have GitHub's defaults for a new organisation. Organisation IDs are 32-bit in
+ * GitHub's description.
  */
 @Component
 public class OrganizationRepresentations {
@@ -95,6 +97,7 @@ public class OrganizationRepresentations {
     Integer zero = ownerView ? 0 : null;
     Boolean yes = ownerView ? Boolean.TRUE : null;
     Boolean no = ownerView ? Boolean.FALSE : null;
+    Integer privateRepos = ownerView ? users.repositories(org, RepoVisibility.PRIVATE) : null;
     return new OrganizationFull(
         org.getLogin(),
         Math.toIntExact(org.getId()),
@@ -117,14 +120,14 @@ public class OrganizationRepresentations {
         false,
         true,
         true,
-        0,
+        users.repositories(org, RepoVisibility.PUBLIC),
         0,
         0,
         0,
         urls.htmlUri("/" + org.getLogin()),
         org.getType().gitHubName(),
-        zero,
-        zero,
+        privateRepos,
+        privateRepos,
         zero,
         zero,
         zero,

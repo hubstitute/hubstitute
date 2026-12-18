@@ -170,12 +170,39 @@ public final class SpecConformance {
   }
 
   /**
+   * GitHub's description has {@code oneOf}s whose alternatives overlap: {@code empty-object} allows
+   * any object, so a commit's {@code author} (a {@code simple-user} or {@code empty-object}) would
+   * match both, and so would {@code null} for a nullable one. Strict {@code oneOf} would refuse
+   * every value GitHub really sends, so these are checked as {@code anyOf}.
+   */
+  private static void overlappingOneOfsAsAnyOf(JsonNode node) {
+    if (node instanceof ObjectNode object) {
+      JsonNode oneOf = object.get("oneOf");
+      if (oneOf != null
+          && oneOf
+              .valueStream()
+              .anyMatch(alternative ->
+                  alternative
+                      .path("$ref")
+                      .asString("")
+                      .equals("#/components/schemas/empty-object"))) {
+        object.remove("oneOf");
+        object.set("anyOf", oneOf);
+      }
+    }
+    for (JsonNode child : node) {
+      overlappingOneOfsAsAnyOf(child);
+    }
+  }
+
+  /**
    * GitHub Enterprise Server's description serves its paths under {@code /api/v3}; hubstitute
    * serves every path at the root (DESIGN.md §14), so the validator gets a server at the root.
    */
   private static List<Operation> operations(String spec) {
     ObjectNode root = (ObjectNode) JSON.readTree(spec);
     root.putArray("servers").addObject().put("url", "http://localhost");
+    overlappingOneOfsAsAnyOf(root);
     OpenApiInteractionValidator validator =
         OpenApiInteractionValidator.createForInlineApiSpecification(root.toString())
             .withLevelResolver(

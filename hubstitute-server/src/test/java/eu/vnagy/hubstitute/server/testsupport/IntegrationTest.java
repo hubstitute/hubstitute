@@ -4,6 +4,8 @@ import eu.vnagy.hubstitute.server.HubstituteApplication;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.GitHubBuilder;
@@ -35,6 +37,15 @@ public abstract class IntegrationTest {
     registry.add("server.port", () -> port);
     registry.add("hubstitute.external-url", () -> "http://localhost:" + port);
     registry.add("hubstitute.auth.issuer-uri", IdentityProvider::issuerUrl);
+    // Each application gets its own: its startup sweep deletes directories without a row.
+    Path dataDir = temporaryDirectory();
+    registry.add("hubstitute.data-dir", dataDir::toString);
+  }
+
+  /** Where the application keeps its bare git repositories. */
+  protected Path repositoriesDirectory() {
+    return Path.of(context.getEnvironment().getRequiredProperty("hubstitute.data-dir"))
+        .resolve("repositories");
   }
 
   /** The base URL of the running application. */
@@ -67,6 +78,14 @@ public abstract class IntegrationTest {
   protected GitHub anonymousGithub() {
     try {
       return new GitHubBuilder().withEndpoint(baseUrl()).build();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static Path temporaryDirectory() {
+    try {
+      return Files.createTempDirectory("hubstitute-data-");
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }

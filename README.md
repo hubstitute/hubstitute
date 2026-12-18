@@ -4,9 +4,10 @@ A clean-room, self-hostable emulator of the GitHub REST API. It keeps real state
 organisations, repositories with real git storage, issues, pull requests, workflow runs) and
 survives restarts. Point a GitHub client at it, and test or develop without github.com.
 
-> **Status:** early development. Phase 2 is done: users come from an OIDC provider, site admins
+> **Status:** early development. Phase 3 is done: users come from an OIDC provider, site admins
 > create users, organisations and tokens over GitHub Enterprise Server's admin endpoints, and
-> GitHub clients work with those tokens for users and organisation memberships. See
+> GitHub clients work with those tokens for users, organisation memberships and repositories.
+> Repositories are real git repositories: clone and push over HTTP. See
 > [DESIGN.md](DESIGN.md) for the design and the implementation phases.
 
 ## Why
@@ -76,12 +77,21 @@ PAT=$(curl -s -H "Authorization: Bearer $ADMIN" localhost:8080/admin/users/ci-bo
 curl -H "Authorization: token $PAT" localhost:8080/orgs/octo-org
 ```
 
+Repositories are real git repositories. Create one, then push to it with the token as the
+password:
+
+```bash
+curl -H "Authorization: token $PAT" localhost:8080/orgs/octo-org/repos -d '{"name": "example-repo"}'
+git push http://x-access-token:$PAT@localhost:8080/octo-org/example-repo.git main
+```
+
 hubstitute is configured with Spring Boot properties or environment variables:
 
 | Property | Default | |
 |---|---|---|
 | `spring.datasource.url`, `.username`, `.password` | | PostgreSQL connection |
 | `hubstitute.external-url` | `http://localhost:8080` | Base of every URL in responses |
+| `hubstitute.data-dir` | `data` (`/var/lib/hubstitute` in the image) | Where the git repositories live |
 | `hubstitute.auth.issuer-uri` | (required) | OIDC issuer |
 | `hubstitute.auth.jwk-set-uri` | from the issuer's discovery document | Where to fetch signing keys |
 | `hubstitute.auth.login-claim` | `preferred_username` | Claim holding the GitHub login |

@@ -42,15 +42,15 @@ public class GitHubErrors {
       String status) {}
 
   public static Body body(HttpStatus status, String message) {
-    return body(status, message, List.of());
+    return body(new ApiException(status, message));
   }
 
-  public static Body body(HttpStatus status, String message, List<ApiException.FieldError> errors) {
+  public static Body body(ApiException e) {
     return new Body(
-        message,
-        errors,
+        e.getMessage(),
+        e.errors(),
         DOCUMENTATION_URL,
-        errors.isEmpty() ? String.valueOf(status.value()) : null);
+        e.statusInBody() ? String.valueOf(e.status().value()) : null);
   }
 
   /** Writes an error from outside Spring MVC: from a filter or a security handler. */

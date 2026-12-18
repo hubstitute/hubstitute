@@ -82,6 +82,10 @@ public final class Api {
     return send("PUT", path, jsonBody, headers);
   }
 
+  public Response patch(String path, String jsonBody, String... headers) {
+    return send("PATCH", path, jsonBody, headers);
+  }
+
   public Response delete(String path, String... headers) {
     return send("DELETE", path, null, headers);
   }

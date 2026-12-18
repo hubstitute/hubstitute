@@ -48,6 +48,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <openapi-generator.version>7.28.0</openapi-generator.version>
         <github-api.version>1.330</github-api.version>
+        <jgit.version>8.0.0.202612020050-r</jgit.version>
         <mock-oauth2-server.version>8.1.0</mock-oauth2-server.version>
         <okhttp.version>5.5.1</okhttp.version>
         <openapi-request-validator.version>3.0.0</openapi-request-validator.version>

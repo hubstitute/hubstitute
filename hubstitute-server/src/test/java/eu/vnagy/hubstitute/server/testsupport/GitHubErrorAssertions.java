@@ -18,6 +18,19 @@ public final class GitHubErrorAssertions {
   }
 
   /**
+   * An error whose schema in the description allows only {@code message} and {@code
+   * documentation_url}.
+   */
+  public static void assertGitHubErrorWithoutStatus(
+      Api.Response response, int status, String message) {
+    assertThat(response.status()).isEqualTo(status);
+    JsonNode body = response.json();
+    assertThat(body.get("message").asString()).isEqualTo(message);
+    assertThat(body.get("documentation_url").asString()).isEqualTo("https://docs.github.com/rest");
+    assertThat(body.has("status")).isFalse();
+  }
+
+  /**
    * GitHub's {@code 422 Validation Failed}, with exactly one error. Its description's {@code
    * validation-error} has no {@code status}.
    */

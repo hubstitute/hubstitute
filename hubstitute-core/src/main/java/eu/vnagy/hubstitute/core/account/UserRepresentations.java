@@ -1,17 +1,18 @@
 package eu.vnagy.hubstitute.core.account;
 
 import eu.vnagy.hubstitute.core.api.ApiUrls;
+import eu.vnagy.hubstitute.core.api.NodeIds;
 import eu.vnagy.hubstitute.core.github.model.NullableSimpleUser;
 import eu.vnagy.hubstitute.core.github.model.PrivateUser;
 import eu.vnagy.hubstitute.core.github.model.PublicUser;
 import eu.vnagy.hubstitute.core.github.model.ghes.SimpleUser;
+import eu.vnagy.hubstitute.core.repo.RepoRepository;
+import eu.vnagy.hubstitute.core.repo.RepoVisibility;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,15 +20,22 @@ import org.springframework.stereotype.Component;
  * /users/{org}} answers with {@code "type": "Organization"}, as on GitHub.
  *
  * <p>Properties hubstitute doesn't model yet are constant: counts are 0, profile fields are null.
- * Counts become real as the features behind them arrive (repositories in phase 3).
+ * Counts become real as the features behind them arrive; repository counts are real.
  */
 @Component
 public class UserRepresentations {
 
   private final ApiUrls urls;
+  private final RepoRepository repos;
 
-  public UserRepresentations(ApiUrls urls) {
+  public UserRepresentations(ApiUrls urls, RepoRepository repos) {
     this.urls = urls;
+    this.repos = repos;
+  }
+
+  /** How many repositories of this visibility the account owns. */
+  public int repositories(Account account, RepoVisibility visibility) {
+    return repos.count(account, visibility);
   }
 
   /** The URLs every user representation carries. */
@@ -94,15 +102,15 @@ public class UserRepresentations {
         null,
         null,
         null,
-        0,
+        repositories(account, RepoVisibility.PUBLIC),
         0,
         0,
         0,
         timestamp(account.getCreatedAt()),
         timestamp(account.getUpdatedAt()),
         0,
-        0,
-        0,
+        repositories(account, RepoVisibility.PRIVATE),
+        repositories(account, RepoVisibility.PRIVATE),
         0,
         0,
         false,
@@ -146,7 +154,7 @@ public class UserRepresentations {
         null,
         null,
         null,
-        0,
+        repositories(account, RepoVisibility.PUBLIC),
         0,
         0,
         0,
@@ -186,6 +194,34 @@ public class UserRepresentations {
         account.isSiteAdmin(),
         null,
         "public");
+  }
+
+  /** The short form, where it can't be {@code null} (a repository's owner). */
+  public eu.vnagy.hubstitute.core.github.model.SimpleUser nonNullSimpleUser(Account account) {
+    NullableSimpleUser u = simpleUser(account);
+    return new eu.vnagy.hubstitute.core.github.model.SimpleUser(
+        u.name(),
+        u.email(),
+        u.login(),
+        u.id(),
+        u.nodeId(),
+        u.avatarUrl(),
+        u.gravatarId(),
+        u.url(),
+        u.htmlUrl(),
+        u.followersUrl(),
+        u.followingUrl(),
+        u.gistsUrl(),
+        u.starredUrl(),
+        u.subscriptionsUrl(),
+        u.organizationsUrl(),
+        u.reposUrl(),
+        u.eventsUrl(),
+        u.receivedEventsUrl(),
+        u.type(),
+        u.siteAdmin(),
+        u.starredAt(),
+        u.userViewType());
   }
 
   /** The short form, as GitHub Enterprise Server's description has it (same schema). */
@@ -245,14 +281,9 @@ public class UserRepresentations {
         u.userViewType());
   }
 
-  /**
-   * An opaque, stable ID derived from type and ID. This is GitHub's legacy node ID format
-   * (observed): Base64 of {@code "04:User" + id}, or {@code "012:Organization" + id}.
-   */
+  /** {@code "04:User" + id} or {@code "012:Organization" + id} (see {@link NodeIds}). */
   public static String nodeId(Account account) {
-    String typeName = account.getType().gitHubName();
-    String raw = "%02d:%s%d".formatted(typeName.length(), typeName, account.getId());
-    return Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    return NodeIds.of(account.getType().gitHubName(), account.getId());
   }
 
   /** hubstitute serves no avatars yet (DESIGN.md §13); the URL is stable and well-formed. */

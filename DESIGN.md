@@ -1,7 +1,7 @@
 # hubstitute: Design Document
 
-Status: **phase 0 (skeleton and build) implemented, nothing else yet.** This document records the decisions taken
-so far, the reasoning behind them, the open questions, and the implementation phases.
+Status: **phases 0–3 implemented** (§12). This document records the decisions taken so far, the
+reasoning behind them, the open questions, and the implementation phases.
 
 ## 1. What hubstitute is
 
@@ -156,7 +156,11 @@ and JDBC calls underneath, and virtual threads make that cheap.
     as GitHub does.
 - **Response validation in tests.** In the test suite, every response hubstitute returns is
   validated against the spec's schema for that operation and status code. A schema violation
-  fails the test.
+  fails the test. One correction to the description, in the test's copy only: a `oneOf` with
+  `empty-object` as an alternative (e.g. a commit's `author`) is checked as `anyOf`, because
+  `empty-object` matches every object, so strict `oneOf` would refuse every value GitHub sends.
+  Where an operation's error schema allows only `message` and `documentation_url` (`DELETE
+  /repos/{owner}/{repo}`'s `403`), the body has no `status`.
 - **Operation coverage.** A test asserts that every implemented `operationId` is exercised by at
   least one test.
 - **API version.** hubstitute implements one behaviour: that of the vendored spec's version
@@ -330,9 +334,33 @@ ends. It's scoped to the run's repository.
 
 - A user's own repositories: full access for the owner.
 - Organisation repositories: org owners have admin rights, members get write access.
-  Outside collaborators come later.
+  Outside collaborators come later. Members (and owners) may create repositories in the
+  organisation, GitHub's default; others get `403`.
+- Site admins have admin rights on every repository.
+- Anyone, also anonymously, may read public repositories.
 - Private repositories return `404` to anyone without access, as on GitHub.
+- Updating and deleting a repository needs admin rights (`403 Must have admin rights to
+  Repository.`). An archived repository is read-only (pushes and changes are refused) until it's
+  unarchived.
 - Token scopes are stored and echoed in `X-OAuth-Scopes`, but not enforced in v1.
+
+### Repositories (v1)
+
+- Names follow GitHub's rule: letters, digits, `-`, `_` and `.`, at most 100 characters; anything
+  else becomes `-`. `.` and `..` aren't names. hubstitute also refuses names ending in `.git`,
+  because clone URLs may leave out the `.git`. Names are unique per owner, case-insensitively.
+- New repositories have the default branch `main`, GitHub's default. `auto_init` commits a
+  `README.md` by the creator. `gitignore_template`, `license_template` and SHA-256 repositories
+  are refused with a `422`: hubstitute ships no templates, and JGit has only SHA-1.
+- The default branch is `HEAD` in git. `default_branch` can only name an existing branch. The
+  first branch pushed into an empty repository becomes the default branch, unless the default
+  branch itself is pushed, as on GitHub.
+- Renaming doesn't redirect the old name (GitHub does); the old name answers `404`.
+- `team_id`, `security_and_analysis` and `custom_properties` are ignored: hubstitute has none of
+  these. The other settings (merge strategies, discussions, …) are stored and returned.
+- Not modelled, so constant: forks, stars, watchers, topics, languages, licences, Pages, `size`
+  (0). Branches are never protected; commits are never verified.
+- Branches are listed by name; tags too (GitHub's order isn't documented).
 
 ## 6. Persistence
 
@@ -349,8 +377,9 @@ ends. It's scoped to the run's repository.
   Liquibase, so it starts on a migrated schema. Ebean wants a default database, so the first
   instance in a JVM is the default; later ones (several Spring contexts in one test JVM) get a
   unique name. Code always uses the injected `Database`, never Ebean's static `DB`.
-- **Entities** are listed explicitly (`EbeanConfiguration.ENTITIES`) and enhanced at build time
-  by `ebean-maven-plugin`.
+- **Entities** are found by Ebean's classpath scan at startup, limited to the packages in
+  `ebean.mf` (`entity-packages`), and enhanced at build time by `ebean-maven-plugin`. There is
+  no list to keep up to date; SchemaTest fails if a changeset and the entities disagree.
 - **Schema conventions:**
   - Primary keys are UUIDs wherever the API allows it. Where GitHub's API exposes an ID as an
     integer (accounts, repositories, issues, workflow runs, …), the primary key is a `bigint`
@@ -360,7 +389,8 @@ ends. It's scoped to the run's repository.
   - Changesets are authored `vilmos.nagy`.
 - **JGit bare repositories** on the filesystem, under `${hubstitute.data-dir}/repositories/{repoId}.git`.
   They're keyed by repository ID, not name, so renames and transfers don't move directories.
-  In Kubernetes, this is a PVC.
+  `hubstitute.data-dir` defaults to `data` in the working directory; the Docker image uses
+  `/var/lib/hubstitute`, a volume. In Kubernetes, this is a PVC.
 
 ### Consistency rules between git and the database
 
@@ -372,17 +402,28 @@ ends. It's scoped to the run's repository.
   GitHub's "not a fast-forward" and conflict semantics (422/409) for free.
 - **Repository creation** inserts the database row, then initialises the bare repository, in the
   same transaction scope. If git initialisation fails, the transaction rolls back and the
-  directory is removed.
-- **Deletion** removes the row first, then deletes the directory. A startup sweep deletes
-  orphaned directories.
+  directory is removed (a transaction synchronisation removes it unless the row is committed).
+- **Deletion** removes the row first, then deletes the directory after the commit. A startup
+  sweep, before hubstitute takes requests, deletes the directories that have no row.
+- **Pushes** record `pushed_at`, a historical fact, with an update that doesn't touch
+  `updated_at` or the version.
 
 ## 7. Git
 
 - Storage: JGit bare repositories (§6).
 - Transport: **smart HTTP from v1**, for both clone/fetch (upload-pack) and push
-  (receive-pack), using JGit's servlet support. The URL is
-  `{external-url}/{owner}/{repo}.git`. Authentication is HTTP Basic with a hubstitute token as
-  the password (any username), like GitHub.
+  (receive-pack), using JGit's servlet support (`GitFilter`, behind a filter that checks access).
+  The URL is `{external-url}/{owner}/{repo}.git`; as on GitHub, the `.git` may be left out. The
+  "dumb" HTTP protocol isn't served.
+- Authentication is HTTP Basic, as git clients send it to GitHub: a hubstitute token (or an OIDC
+  JWT) as the password with any username, or as the username without a password
+  (`https://<token>@host/…`). Basic credentials count only on git's paths, not for the REST API.
+- Access follows the REST API's rules (§5). Without credentials, a request for anything it may not
+  read or a push gets `401` with a Basic challenge, so that git asks for credentials. With
+  credentials, a repository the caller may not read doesn't exist (`404`), and pushing without
+  write access gets `403` (`Permission to {owner}/{repo}.git denied to {login}.`, GitHub's
+  message).
+- Without branch protection, force pushes and branch deletions are allowed.
 - Pushing an existing local clone into hubstitute is how real repository content gets seeded,
   for example in a local environment.
 - The Contents API and the Git Data API work on the same repositories, so changes made through
@@ -602,6 +643,9 @@ Enterprise Server's description (§4). Minimal membership is `GET`/`PUT`/`DELETE
 **Done when:** a test creates a repository through the API, pushes a local JGit repository into
 it, clones it back, and lists its branches and tags through the API. Private repositories return
 `404` to strangers.
+
+**Status:** done. The repository rules are in §5 ("Repositories (v1)"), the transport's in §7.
+Repository counts on users and organisations are real now. `GitHostingTest` is the "done when".
 
 ### Phase 4: Contents, Git Data and compare
 

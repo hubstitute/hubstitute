@@ -1,12 +1,8 @@
 package eu.vnagy.hubstitute.core.persistence;
 
-import eu.vnagy.hubstitute.core.account.Account;
-import eu.vnagy.hubstitute.core.org.Membership;
-import eu.vnagy.hubstitute.core.token.AccessToken;
 import io.ebean.Database;
 import io.ebean.DatabaseBuilder;
 import io.ebean.spring.txn.SpringJdbcTransactionManager;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
@@ -33,10 +29,6 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 public class EbeanConfiguration {
 
-  /** Every entity. Ebean doesn't scan the classpath; SchemaTest catches a missing entry. */
-  public static final List<Class<?>> ENTITIES =
-      List.of(Account.class, Membership.class, AccessToken.class);
-
   private static final AtomicInteger INSTANCES = new AtomicInteger();
 
   @Bean
@@ -52,7 +44,6 @@ public class EbeanConfiguration {
     if (instance > 1) {
       builder.name("db-" + instance).defaultDatabase(false);
     }
-    ENTITIES.forEach(builder::addClass);
     return builder.build();
   }
 }

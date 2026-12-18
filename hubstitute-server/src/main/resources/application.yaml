@@ -32,6 +32,7 @@ management:
 # hubstitute's own settings (HubstituteProperties):
 # hubstitute:
 #   external-url: http://localhost:8080
+#   data-dir: data
 #   auth:
 #     issuer-uri: (mandatory)
 #     jwk-set-uri: (optional)

@@ -9,15 +9,18 @@ public class ApiException extends RuntimeException {
 
   private final HttpStatus status;
   private final List<FieldError> errors;
+  private final boolean statusInBody;
 
   public ApiException(HttpStatus status, String message) {
-    this(status, message, List.of());
+    this(status, message, List.of(), true);
   }
 
-  private ApiException(HttpStatus status, String message, List<FieldError> errors) {
+  private ApiException(
+      HttpStatus status, String message, List<FieldError> errors, boolean statusInBody) {
     super(message);
     this.status = status;
     this.errors = List.copyOf(errors);
+    this.statusInBody = statusInBody;
   }
 
   public static ApiException notFound() {
@@ -34,7 +37,16 @@ public class ApiException extends RuntimeException {
 
   /** GitHub's {@code 422 Validation Failed}, with one entry per invalid field. */
   public static ApiException validationFailed(FieldError... errors) {
-    return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "Validation Failed", List.of(errors));
+    return new ApiException(
+        HttpStatus.UNPROCESSABLE_CONTENT, "Validation Failed", List.of(errors), false);
+  }
+
+  /**
+   * The same error, with only {@code message} and {@code documentation_url} in its body: for
+   * responses whose schema in the description allows nothing else.
+   */
+  public ApiException withoutStatusInBody() {
+    return new ApiException(status, getMessage(), errors, false);
   }
 
   public HttpStatus status() {
@@ -43,6 +55,11 @@ public class ApiException extends RuntimeException {
 
   public List<FieldError> errors() {
     return errors;
+  }
+
+  /** Whether the body has {@code status}: not for {@code 422}s (see {@link GitHubErrors}). */
+  public boolean statusInBody() {
+    return statusInBody;
   }
 
   /**

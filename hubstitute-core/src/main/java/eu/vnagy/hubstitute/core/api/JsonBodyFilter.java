@@ -1,5 +1,6 @@
 package eu.vnagy.hubstitute.core.api;
 
+import eu.vnagy.hubstitute.core.git.GitPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,14 +17,18 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Reads every request body as JSON, whatever its {@code Content-Type} says, as GitHub does: {@code
  * curl -d '{…}'} sends {@code application/x-www-form-urlencoded}, and GitHub's own examples rely on
- * that working. The REST API takes no other kind of body. Git's smart HTTP (phase 3) will be left
- * alone.
+ * that working. The REST API takes no other kind of body. Git's smart HTTP is left alone.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 30)
 public class JsonBodyFilter extends OncePerRequestFilter {
 
   private static final String JSON = MediaType.APPLICATION_JSON_VALUE;
+
+  @Override
+  protected boolean shouldNotFilter(HttpServletRequest request) {
+    return GitPaths.matches(request);
+  }
 
   @Override
   protected void doFilterInternal(

@@ -73,3 +73,8 @@ services:
       # compose network the provider is "oidc", so the keys are fetched from there.
       HUBSTITUTE_AUTH_ISSUER_URI: http://localhost:8081/default
       HUBSTITUTE_AUTH_JWK_SET_URI: http://oidc:8080/default/jwks
+    volumes:
+      - repositories:/var/lib/hubstitute
+
+volumes:
+  repositories:

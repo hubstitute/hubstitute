@@ -41,6 +41,19 @@ public class AccountRepository {
     return database.find(Account.class).where().ieq("email", email).exists();
   }
 
+  /** A user with this email address, case-insensitively: e.g. a commit's author. */
+  public Optional<Account> findUserByEmail(String email) {
+    return database
+        .find(Account.class)
+        .where()
+        .ieq("email", email)
+        .eq("type", AccountType.USER)
+        .setMaxRows(1)
+        .findList()
+        .stream()
+        .findFirst();
+  }
+
   public Optional<Account> findByOidcIdentity(String issuer, String subject) {
     return database
         .find(Account.class)
