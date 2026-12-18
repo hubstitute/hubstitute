@@ -1,0 +1,549 @@
+# hubstitute: Design Document
+
+Status: **initial design, nothing implemented yet.** This document records the decisions taken
+so far, the reasoning behind them, the open questions, and the implementation phases.
+
+## 1. What hubstitute is
+
+hubstitute is a clean-room, self-hostable emulator of the GitHub REST API, written in Java. It
+keeps real state (users, organisations, repositories, git objects, issues, pull requests,
+workflow runs), so that software talking to GitHub can be tested and developed against it
+without github.com.
+
+It serves two use cases, which drive every decision below:
+
+1. **Integration tests for software that calls GitHub.** A test sets up hubstitute, lets the
+   system under test talk to it through its normal GitHub client, and asserts on the resulting
+   state. The test fully controls workflow run outcomes, rate limits and failures. This replaces
+   hand-written, stateless HTTP stubs, which can't catch bugs like "we created the branch but
+   then read the wrong tree".
+2. **Local development environments.** A multi-repository stack, whose services and pipelines
+   create pull requests, dispatch workflows and wait for their runs, can run entirely on a laptop
+   (e.g. on kind or k3d). hubstitute plays the role of GitHub, including actually running
+   selected workflows.
+
+### Goals
+
+- Wire compatibility with the GitHub REST API for the supported endpoints: same paths, verbs,
+  status codes, headers, JSON shapes and error formats. Existing clients (e.g. `hub4j/github-api`,
+  Octokit, `gh`) work against hubstitute when pointed at its base URL.
+- Real state with durable persistence: hubstitute survives restarts and can back a long-lived
+  local environment.
+- Real git: repositories can be cloned from and pushed to over smart HTTP, and the Git Data API
+  is backed by the same repositories.
+- Deterministic control for tests: workflow run outcomes, timing, rate limits and fault injection
+  are all driven through an HTTP admin API.
+- Optional real workflow execution with [nektos/act](https://github.com/nektos/act).
+- Runs as a Docker container. Running in-process from JUnit is a later goal (see §13).
+
+### Non-goals (for now)
+
+- GraphQL API.
+- Webhook delivery.
+- GitHub App authentication (app JWTs, installation tokens).
+- SSH git transport.
+- A web UI.
+- High availability, or more than one instance on the same data.
+- Being a GitHub replacement for humans. hubstitute is a test and development tool.
+
+## 2. Clean-room policy
+
+hubstitute must be compatible with GitHub without copying anyone's implementation.
+
+**Allowed sources:**
+
+- GitHub's public REST API documentation (docs.github.com).
+- GitHub's OpenAPI description,
+  [`github/rest-api-description`](https://github.com/github/rest-api-description). It's MIT
+  licensed (© 2020 GitHub), so it may be vendored and used for code generation, as long as its
+  licence notice is kept next to the vendored copy.
+- Behaviour observed by calling the real GitHub API.
+- Open-source *client* libraries, used as test clients (as dependencies, not copied code).
+
+**Not allowed:**
+
+- Copying code, schemas or fixtures from other GitHub emulators, mock servers or reimplementations
+  (including Gitea/Forgejo), whatever their licence.
+- Any non-public GitHub material.
+
+If a behaviour is undocumented, the spec is silent, and nobody has observed it against real
+GitHub, we pick the simplest reasonable behaviour and write it down in the test that covers it.
+
+## 3. Architecture
+
+### Modules
+
+```
+hubstitute-core            REST API, domain model, persistence, JGit storage, auth,
+                           Executor SPI, admin API (/_hubstitute)
+hubstitute-executor-mock   Executor whose run outcomes the test controls via the admin API
+hubstitute-executor-act    Executor that really runs workflows with nektos/act
+hubstitute-server          Runnable Spring Boot application and Docker image
+hubstitute-junit           (later) JUnit 5 extension: launcher + typed admin API client
+```
+
+Everything is one Maven multi-module build, on Java 27 (always the latest Java release) and
+Spring Boot.
+
+```
+ GitHub client (hub4j, Octokit, gh, git)        test / operator
+        │  REST + smart HTTP git                   │  /_hubstitute admin API
+        ▼                                          ▼
+ ┌───────────────────────── hubstitute-core ─────────────────────────┐
+ │  Auth (OIDC JWT | hubstitute token)  →  REST controllers           │
+ │        │                                                           │
+ │  Domain services ── Ebean ──► PostgreSQL (or H2, …)                │
+ │        │                       schema owned by Liquibase           │
+ │        └── JGit ─────────────► bare repos on a volume              │
+ │                                                                    │
+ │  Run state machine ◄── Executor SPI (exactly one implementation    │
+ │                        on the classpath, found via ServiceLoader)  │
+ └───────────────────────────────┬────────────────────────────────────┘
+                                 │
+              ┌──────────────────┴──────────────────┐
+     hubstitute-executor-mock             hubstitute-executor-act
+     outcomes from admin API rules        act in a container, job
+     and gates                            containers via the Docker socket
+```
+
+### Web stack
+
+Spring MVC on virtual threads (not WebFlux). The REST API is request/response with blocking JGit
+and JDBC calls underneath, and virtual threads make that cheap.
+
+## 4. REST API
+
+### Fidelity rules
+
+- **Spec as source of truth.** A pinned snapshot of the `api.github.com` OpenAPI description is
+  vendored into the repository, with its MIT notice. DTOs are generated from it, but only for the
+  operations hubstitute implements: a checked-in list of `operationId`s drives a trimming step
+  before code generation. The full spec is about 15 MB and has around 850 paths. Generating all
+  of it is pointless.
+- **Response validation in tests.** In the test suite, every response hubstitute returns is
+  validated against the spec's schema for that operation and status code. A schema violation
+  fails the test.
+- **Operation coverage.** A test asserts that every implemented `operationId` is exercised by at
+  least one test.
+- **API version.** Only the latest date-based version in the vendored spec is supported
+  (`X-GitHub-Api-Version`). Requests without the header get that version. Requests with an
+  unsupported version get the same error GitHub returns.
+- **Common behaviour**, implemented once:
+  - `Accept: application/vnd.github+json`.
+  - Error bodies `{"message", "documentation_url", "status"}`, plus `errors[]` for 422s.
+  - Pagination with `per_page`/`page` and RFC 8288 `Link` headers.
+  - Rate-limit headers (`x-ratelimit-*`).
+  - `X-GitHub-Request-Id`.
+  - ISO-8601 UTC timestamps.
+- **URLs in responses.** Every `url`, `html_url`, `*_url` and `clone_url` is built from a
+  configurable external base URL (`hubstitute.external-url`), because hubstitute usually runs
+  behind a port mapping or an ingress.
+- **IDs.** Numeric IDs come from database sequences. `node_id` is an opaque, stable string
+  derived from the type and the ID.
+
+### v1 endpoint scope
+
+| Area | Endpoints |
+|---|---|
+| Users | `GET /user`, `GET /users/{username}` |
+| Rate limit | `GET /rate_limit` |
+| Admin (GHES-shaped) | `POST /admin/users`, `POST /admin/organizations`, `POST`/`DELETE /admin/users/{username}/authorizations` |
+| Tokens (GHES-shaped) | `POST /authorizations` (create a token for the caller) |
+| Orgs | `GET /orgs/{org}`, org membership (minimal) |
+| Repositories | `POST /user/repos`, `POST /orgs/{org}/repos`, `GET`/`PATCH`/`DELETE /repos/{owner}/{repo}`, branches, tags |
+| Contents | `GET`/`PUT`/`DELETE /repos/{owner}/{repo}/contents/{path}` |
+| Git Data | blobs, trees, commits: create and get. Refs: get, list, create, update, delete. |
+| Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
+| Issues | create, get, list, update (including close), comments: create and list |
+| Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
+| Actions | workflows: list, get (by ID or file name). Dispatch. Runs: list (repo-wide and per workflow, with filters), get, cancel. Jobs, logs. |
+
+More endpoints are added as consumers need them. Each new endpoint means adding its
+`operationId` to the generation list, implementing it, and testing it.
+
+## 5. Identity and authentication
+
+hubstitute has **no passwords, login UI or authentication flows.** Identity comes from any OIDC
+provider (Keycloak, Dex, …). hubstitute keeps only the GitHub-side data: logins, numeric IDs,
+organisations, memberships and tokens.
+
+### Two kinds of credentials, accepted on every GitHub endpoint
+
+1. **OIDC JWTs** (`Authorization: Bearer <jwt>`), validated against the configured issuer's JWKS
+   using Spring Security's resource-server support. A token is recognised as a JWT by its shape
+   and issuer.
+2. **hubstitute tokens**: opaque, long-lived, PAT-like strings (`Authorization: token …` or
+   `Bearer …`), stored hashed. This is what GitHub clients are normally configured with.
+
+A request with neither is anonymous. Anonymous requests can only read public resources, as on
+GitHub.
+
+### Just-in-time users
+
+The first time a valid JWT arrives, the user is created. The user is keyed by (`iss`, `sub`); the
+login comes from a configurable claim (default `preferred_username`). If the claim changes later,
+the login is updated, like a GitHub rename. No separate "whoami" endpoint is needed:
+`GET /user` returns the (possibly just created) user.
+
+### Admins
+
+A user is an admin (`site_admin: true` in the user representation) if their JWT carries a
+configured role:
+
+```yaml
+hubstitute:
+  auth:
+    issuer-uri: https://idp.example/realms/dev
+    login-claim: preferred_username
+    admin-claim: realm_access.roles
+    admin-role: hubstitute-admin
+```
+
+It's a specific role, not "any role": IdPs such as Keycloak put default roles into every token.
+Admins may call the GHES-shaped `/admin/...` endpoints and the `/_hubstitute/...` admin API.
+Since everything is protected by role, all of it shares one port.
+
+An OIDC issuer is therefore **mandatory**: it's the only way the first user gets in. The Docker
+quickstart ships a compose file with
+[navikt/mock-oauth2-server](https://github.com/navikt/mock-oauth2-server) (MIT), and tests use
+the same server in-process. Being a real OIDC server that issues real signed tokens, it doesn't
+break the "no mocks" rule.
+
+### Bootstrap flow (tests and local environments)
+
+1. Get a JWT from the OIDC provider. For admin work, the JWT must carry the admin role.
+2. Optionally create organisations: `POST /admin/organizations`.
+3. Create repositories: `POST /user/repos` or `POST /orgs/{org}/repos`.
+4. Create a hubstitute token: `POST /authorizations` for yourself, or
+   `POST /admin/users/{username}/authorizations` as an admin for another user.
+5. Configure the system under test with that token. From here on it behaves like a GitHub PAT.
+
+The admin endpoints are taken from the GHES section of GitHub's spec, so bootstrapping uses
+GitHub-shaped endpoints too.
+
+### Workflow tokens
+
+Each workflow run gets its own `GITHUB_TOKEN`, minted when the run starts and revoked when it
+ends. It's scoped to the run's repository.
+
+### Authorisation (v1)
+
+- A user's own repositories: full access for the owner.
+- Organisation repositories: org owners have admin rights, members get write access.
+  Outside collaborators come later.
+- Private repositories return `404` to anyone without access, as on GitHub.
+- Token scopes are stored and echoed in `X-OAuth-Scopes`, but not enforced in v1.
+
+## 6. Persistence
+
+- **Ebean** for the database model, with SQL that doesn't depend on a particular database.
+  **PostgreSQL** is the primary database. H2 and others must work, too.
+- **Liquibase** owns the schema. Ebean's own DDL generation and migrations are turned off.
+- **JGit bare repositories** on the filesystem, under `${hubstitute.data-dir}/repositories/{repoId}.git`.
+  They're keyed by repository ID, not name, so renames and transfers don't move directories.
+  In Kubernetes, this is a PVC.
+
+### Consistency rules between git and the database
+
+- **Refs exist only in git.** The database never caches where a branch points. Branch and ref
+  endpoints read JGit directly.
+- **The database stores SHAs only as historical facts.** Examples: a pull request's head and base
+  SHA at an event, a merge commit SHA, the head SHA of a workflow run.
+- **Ref updates are compare-and-swap.** JGit `RefUpdate` with the expected old object ID gives
+  GitHub's "not a fast-forward" and conflict semantics (422/409) for free.
+- **Repository creation** inserts the database row, then initialises the bare repository, in the
+  same transaction scope. If git initialisation fails, the transaction rolls back and the
+  directory is removed.
+- **Deletion** removes the row first, then deletes the directory. A startup sweep deletes
+  orphaned directories.
+
+## 7. Git
+
+- Storage: JGit bare repositories (§6).
+- Transport: **smart HTTP from v1**, for both clone/fetch (upload-pack) and push
+  (receive-pack), using JGit's servlet support. The URL is
+  `{external-url}/{owner}/{repo}.git`. Authentication is HTTP Basic with a hubstitute token as
+  the password (any username), like GitHub.
+- Pushing an existing local clone into hubstitute is how real repository content gets seeded,
+  for example in a local environment.
+- The Contents API and the Git Data API work on the same repositories, so changes made through
+  the API and changes pushed over git are always consistent.
+- SSH transport: later.
+
+## 8. GitHub Actions
+
+### Run model
+
+The domain model and API live in `hubstitute-core`. Executors never own state.
+
+- **Workflows** are discovered from `.github/workflows/*.yml` on the default branch. A workflow
+  has a stable numeric ID and can also be addressed by file name, as on GitHub.
+- **Runs** follow GitHub's lifecycle: `queued` → `in_progress` → `completed`, with a conclusion
+  (`success`, `failure`, `cancelled`, `timed_out`, `skipped`, …). Runs have run numbers,
+  attempts, head SHA and branch, event and actor.
+- **Jobs and steps** live under runs. Each has its own status, conclusion and timing.
+- **Logs** are stored per job.
+- **Triggers** in v1: `workflow_dispatch`, via the dispatch endpoint. Push and pull request
+  triggers come later.
+- **Cancellation** goes through the API and is forwarded to the executor.
+
+### Executor SPI
+
+`hubstitute-core` defines a small SPI. An executor receives a run (the workflow file content,
+the event payload, the head SHA, the run's `GITHUB_TOKEN`, the API and git base URLs). It
+reports transitions back through a callback that drives the core state machine: run started,
+job/step started and finished, log chunk, run completed with a conclusion. Executors must never
+write to the database directly.
+
+The executor is found with `ServiceLoader`:
+
+- **Exactly one** implementation on the classpath: it's used for every run.
+- **None**: dispatched runs stay `queued` forever, which is what GitHub does when no runner picks
+  up a job. This is honest behaviour, and it can be tested.
+- **More than one**: startup fails with a clear error.
+
+Choosing an executor per workflow (e.g. mostly mock, with act for a few workflows) is a possible
+later extension. The SPI is designed so it can be added without changing executors.
+
+### hubstitute-executor-mock
+
+The test controls outcomes over the admin API (§9). It installs **rules**, matched on
+repository, workflow (ID or file name) and optionally dispatch inputs. A rule describes the run:
+
+- which jobs and steps it has, and their log lines
+- a delay before it moves to `in_progress` (or never, to simulate no runner)
+- either a final conclusion after a delay, or a **gate**: the run stays `in_progress` until the
+  test releases the gate with a conclusion
+
+The pattern is: **gates control, polling observes.** Tests never sleep. They release gates and
+wait with Awaitility until the system under test reacts.
+
+Runs that no rule matches use a configurable default (initially: complete with `success` right
+away).
+
+### hubstitute-executor-act
+
+Really runs workflows with nektos/act (MIT), for local environments and for anyone who wants
+GitHub-like execution:
+
+- act runs in a container. Job containers are started through the Docker socket.
+  A Kubernetes-native variant (e.g. a Job per run) can come later.
+- hubstitute writes the event payload and passes `GITHUB_TOKEN`, `GITHUB_SERVER_URL` and
+  `GITHUB_API_URL`, pointing at itself, so `actions/checkout` and API calls go to hubstitute.
+- **`uses:` actions are resolved from hubstitute's own git server**, using act's support for a
+  GitHub Enterprise-style instance. The exact act options get validated in that phase. Users seed
+  mirrors of the actions they trust, and *stand-in* repositories for actions that would reach the
+  outside world (cloud credentials, VPNs, notifications). Workflow files stay unchanged.
+- act's structured output is parsed into job and step transitions and logs.
+- Runner images are pinned and configurable.
+
+## 9. Admin API (`/_hubstitute`)
+
+These are hubstitute-specific endpoints for things GitHub has no API for. Only admins may call
+them. Users, organisations, repositories and tokens are **not** here: they use the GitHub-shaped
+endpoints from §5.
+
+- **Executor control:** each executor contributes its own endpoints under
+  `/_hubstitute/executors/{id}/...`, e.g. executor-mock's rules and gates.
+- **Rate-limit simulation:** set `remaining` and `reset` per user or token, then observe the
+  client's back-off. When the limit is exhausted, GitHub's 403/429 responses and headers are
+  returned.
+- **Fault injection:** make the next N requests matching a method and path pattern fail with a
+  given status, or add latency.
+- **Reset:** wipe all state, between test classes or for a fresh local environment.
+- **Request journal (maybe):** list received requests, so tests can assert on calls that leave no
+  state behind. To be decided while building it. Asserting on state is preferred.
+
+Test control goes through HTTP rather than Java objects, so it works identically whether
+hubstitute runs in a container, in Kubernetes or, later, in-process.
+
+## 10. Testing strategy
+
+Same philosophy as the rest of the code: **integration tests, almost 100 % coverage, almost no
+unit tests, no mocks at all.** Every regression must be caught by a test.
+
+- **Harness:** tests start the real Spring Boot application on a random port, against PostgreSQL
+  (Testcontainers) and an in-process mock-oauth2-server. They talk to it only over HTTP and git.
+- **Real clients:** tests use real GitHub clients, e.g. `hub4j/github-api`. They use JGit (and the
+  `git` CLI in a container for a few smoke tests) for clone and push. A few `gh` CLI smoke tests
+  run in a container. If a real client can't use an endpoint, it isn't compatible, whatever the
+  JSON looks like.
+- **Spec validation** of every response, plus the operation-coverage check (§4).
+- **Banned dependencies:** Mockito, WireMock and similar are banned through the Maven Enforcer
+  plugin.
+- **Coverage:** JaCoCo, with a high minimum enforced in CI. A JaCoCo summary is posted on pull
+  requests.
+- **Executor tests:** executor-mock is covered by the core suite. executor-act has its own suite
+  running tiny alpine-based workflows, so it stays fast and has no network dependency beyond
+  pinned images.
+- **Contract tests against real github.com:** later (§13).
+
+## 11. Packaging and deployment
+
+- **Docker image** (`hubstitute-server`): one image containing both executor jars. An environment
+  variable picks which one the entrypoint puts on the classpath, so "exactly one" (§8) still holds
+  (see §14 for the open question about this).
+- **Configuration:** Spring Boot properties and environment variables: database, data directory,
+  external URL, OIDC settings, executor settings.
+- **Quickstart:** a compose file with hubstitute, PostgreSQL and mock-oauth2-server.
+- **Kubernetes:** example manifests or a Helm chart for kind and k3d. hubstitute needs a PVC for
+  repositories and a PostgreSQL database. For executor-act, it also needs access to a container
+  runtime.
+
+## 12. Implementation phases
+
+Each phase is meant to be **one reviewable pull request**, roughly up to 2,000–3,000 changed
+lines including tests. A phase that grows beyond that is split. Every phase ends with a green
+build, the coverage gate passing, and the "done when" items demonstrated by tests.
+
+### Phase 0: Skeleton and build
+
+- Maven multi-module layout (`core`, `executor-mock`, `executor-act`, `server`). The executors
+  are empty for now.
+- Java 27, Spring Boot. A health endpoint.
+- Build tooling: formatting (proposal: Spotless with google-java-format), Maven Enforcer with the
+  banned mocking libraries, JaCoCo with a coverage gate.
+- GitHub Actions CI: build, test, coverage report on pull requests.
+- Dockerfile for `hubstitute-server`.
+- The vendored OpenAPI spec with its MIT notice, and the trimming and code generation pipeline,
+  with an empty or one-entry operation list.
+
+**Done when:** a test starts the Docker image and gets `200` from the health endpoint, CI is
+green, and code generation produces DTOs for the listed operation.
+
+**Review focus:** module boundaries, build conventions, CI.
+
+### Phase 1: Persistence, auth and users
+
+- Ebean and Liquibase on PostgreSQL. An H2 profile.
+- The test harness: PostgreSQL in Testcontainers, in-process mock-oauth2-server, the app on a
+  random port, response validation against the spec.
+- OIDC JWT validation, just-in-time users, admins from the configured role.
+- `GET /user`, `GET /users/{username}`.
+- Common API behaviour: error format, API version handling, request IDs, external URL rendering.
+- A compose file with mock-oauth2-server.
+
+**Done when:** a JWT creates a user on first use, `hub4j/github-api` reads `GET /user`, admin
+detection works, and invalid or expired tokens are rejected with GitHub's error shape.
+
+**Review focus:** the auth model, the schema conventions, the shared API plumbing everything else
+builds on.
+
+### Phase 2: Tokens, organisations and rate limits
+
+- `POST /authorizations`, `POST`/`DELETE /admin/users/{username}/authorizations`.
+- `POST /admin/users`, `POST /admin/organizations`, `GET /orgs/{org}`, minimal membership.
+- hubstitute token authentication on all endpoints.
+- `GET /rate_limit`, rate-limit headers, and the admin API's rate-limit simulation and reset.
+
+**Done when:** the full bootstrap flow (§5) works with a real client, and a client gets GitHub's
+rate-limit responses when the admin API exhausts its quota.
+
+### Phase 3: Repositories and git hosting
+
+- Repository create, get, update and delete, for users and organisations. Visibility rules.
+- JGit bare repository storage and the consistency rules (§6).
+- Smart HTTP clone, fetch and push with token authentication.
+- Branches and tags endpoints.
+
+**Done when:** a test creates a repository through the API, pushes a local JGit repository into
+it, clones it back, and lists its branches and tags through the API. Private repositories return
+`404` to strangers.
+
+### Phase 4: Contents, Git Data and compare
+
+- Contents: get, create/update, delete.
+- Git Data: blobs, trees and commits (create and get); refs (get, list, create, update, delete).
+- Compare.
+
+**Done when:** the classic "create blob → tree → commit → move ref" flow works through
+`hub4j/github-api`, the result can be cloned over git, and stale ref updates fail as they do on
+GitHub.
+
+### Phase 5: Issues and comments
+
+- Issue create, get, list and update (including closing). Comments.
+- Issue numbers per repository, a sequence shared with pull requests (as on GitHub).
+
+**Done when:** these endpoints work through a real client, including list filters and pagination
+with `Link` headers.
+
+### Phase 6: Pull requests
+
+- Pull request create, get, list and update.
+- Mergeability.
+- Merge with the merge, squash and rebase methods, and `GET …/merge`.
+- Head and base SHA bookkeeping (§6).
+
+**Done when:** a pull request created from a pushed branch can be merged through the API by each
+method, the merged result is visible over git, and conflicting pull requests report
+non-mergeable and refuse to merge.
+
+### Phase 7: Actions core and executor-mock
+
+- Workflow discovery, and workflow lookup by ID and file name.
+- `workflow_dispatch`, runs (with filters), jobs, logs, cancel. The run state machine.
+- The Executor SPI and ServiceLoader lookup (none / one / many).
+- executor-mock: rules, gates and defaults, over `/_hubstitute/executors/mock/...`.
+
+**Done when:** a test dispatches a workflow, holds the run with a gate, observes `in_progress`,
+releases it with `failure`, and sees the final state through the runs API. Without an executor,
+the run stays `queued`. With two executors, startup fails.
+
+### Phase 8: Fault injection
+
+- Admin API fault injection (status codes, latency) on request patterns.
+- Optionally, the request journal.
+
+**Done when:** a client's retry behaviour can be driven deterministically from a test.
+
+### Phase 9: executor-act
+
+- act in a container, event payload and environment, per-run `GITHUB_TOKEN`.
+- Action resolution from hubstitute's git server, including stand-in actions.
+- Parsing act's output into job and step transitions and logs. Cancellation.
+
+**Done when:** a tiny workflow that checks out its repository, runs a local stand-in action, and
+calls the hubstitute API with `GITHUB_TOKEN` completes with the right conclusion and logs. A
+failing step produces `failure`.
+
+### Phase 10: Packaging for local environments
+
+- The Docker image with executor selection through an environment variable.
+- Compose quickstart, and Kubernetes manifests or a Helm chart for kind and k3d.
+- Documentation: seeding a local environment (users, organisations, repositories, pushing
+  existing clones, action mirrors and stand-ins).
+
+**Done when:** a documented quickstart brings up hubstitute on kind with act execution, and runs
+a seeded workflow end to end.
+
+## 13. Later
+
+- `hubstitute-junit`: a JUnit 5 extension that starts hubstitute in-process (probably in an
+  isolated classloader, so its dependencies don't clash with the test's) or as a container, plus
+  a typed client for the admin API.
+- Contract tests that run the same scenarios against real github.com and compare response
+  shapes. We first need to investigate how GitHub's terms and API handle this.
+- Push and pull request workflow triggers. Choosing an executor per workflow. A Kubernetes-native
+  act executor.
+- Labels, reviews, commit statuses, check runs, releases, collaborators.
+- Webhooks, GitHub App authentication, GraphQL, SSH transport, a read-only web UI.
+
+## 14. Open questions
+
+- **Licence.** Not chosen yet. Until it is, the repository has no licence file, and the vendored
+  OpenAPI spec keeps its own MIT notice.
+- **Dependency update bot.** Renovate or Dependabot.
+- **Liquibase changesets.** Written by hand, or generated from Ebean's DDL diff and reviewed?
+  Proposal: written by hand, with a test checking that the Ebean model matches the migrated
+  schema.
+- **Database coverage in CI.** Should the full integration suite run against both PostgreSQL and
+  H2? That's the only way to be sure the SQL really is database-independent.
+- **New Java releases.** When a dependency (e.g. something ASM-based) doesn't support the newest
+  Java yet, do we wait to upgrade, or compile with `--release` at the previous version until it
+  does?
+- **Docker image and executors.** One image with an environment variable choosing the executor
+  (proposed above), or one image tag per executor?
+- **Ebean and Spring transactions.** How Ebean's transactions integrate with Spring's. To be
+  settled in phase 1.
+- **Request journal.** In or out (§9)?
