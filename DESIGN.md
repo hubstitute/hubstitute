@@ -45,6 +45,8 @@ It serves two use cases, which drive every decision below:
 - A web UI.
 - High availability, or more than one instance on the same data.
 - Being a GitHub replacement for humans. hubstitute is a test and development tool.
+- Databases other than PostgreSQL (e.g. H2). The SQL stays database-independent, so this can
+  come later (§13).
 
 ## 2. Clean-room policy
 
@@ -97,7 +99,7 @@ Spring Boot. The root POM's parent is `spring-boot-starter-parent`. Group ID: `e
  ┌───────────────────────── hubstitute-core ─────────────────────────┐
  │  Auth (OIDC JWT | hubstitute token)  →  REST controllers           │
  │        │                                                           │
- │  Domain services ── Ebean ──► PostgreSQL (or H2, …)                │
+ │  Domain services ── Ebean ──► PostgreSQL                           │
  │        │                       schema owned by Liquibase           │
  │        └── JGit ─────────────► bare repos on a volume              │
  │                                                                    │
@@ -138,26 +140,42 @@ and JDBC calls underneath, and virtual threads make that cheap.
     becomes an interface that the member records implement. Records were chosen over
     mutable classes for immutability, at the price of long canonical constructors (a GitHub user
     has around 40 properties). Generated code isn't checked in, and it's excluded from coverage.
+  - Controllers return the concrete member records (e.g. `PrivateUser` for `GET /user`), never
+    the `oneOf` interface. GitHub's spec doesn't mark some discriminators as required
+    (`user_view_type`), so openapi-generator's `@JsonTypeInfo` on the interface can't be relied
+    on; the concrete records serialise every property as the spec describes it.
+  - Required but nullable properties are always written (`null`), the others only when set,
+    as GitHub does.
 - **Response validation in tests.** In the test suite, every response hubstitute returns is
   validated against the spec's schema for that operation and status code. A schema violation
   fails the test.
 - **Operation coverage.** A test asserts that every implemented `operationId` is exercised by at
   least one test.
-- **API version.** Only the latest date-based version in the vendored spec is supported
-  (`X-GitHub-Api-Version`). Requests without the header get that version. Requests with an
-  unsupported version get the same error GitHub returns.
+- **API version.** hubstitute implements one behaviour: that of the vendored spec's version
+  (`2026-03-10`). It accepts every version GitHub publishes a description for (`2022-11-28` and
+  `2026-03-10`), because common clients such as `gh` and Octokit pin the older one, and answers
+  both with that behaviour. Requests without `X-GitHub-Api-Version` get the latest version. Any
+  other version gets `400`, as GitHub's documentation says (the message is ours). The chosen
+  version is echoed in `X-GitHub-Api-Version-Selected`. Real GitHub, observed anonymously,
+  answers every request with `2022-11-28`; we follow the documentation instead.
 - **Common behaviour**, implemented once:
   - `Accept: application/vnd.github+json`.
-  - Error bodies `{"message", "documentation_url", "status"}`, plus `errors[]` for 422s.
+  - Error bodies `{"message", "documentation_url", "status"}`, plus `errors[]` for 422s. As
+    observed on GitHub, `status` is a string and `documentation_url` is
+    `https://docs.github.com/rest` for generic errors. Unknown paths and unsupported methods get
+    `404 Not Found`.
+  - Responses are always `application/json`, whatever the `Accept` header asks for.
   - Pagination with `per_page`/`page` and RFC 8288 `Link` headers.
   - Rate-limit headers (`x-ratelimit-*`).
-  - `X-GitHub-Request-Id`.
+  - `X-GitHub-Request-Id`, in GitHub's shape (five colon-separated hex groups), also put in
+    the logging MDC.
   - ISO-8601 UTC timestamps.
 - **URLs in responses.** Every `url`, `html_url`, `*_url` and `clone_url` is built from a
   configurable external base URL (`hubstitute.external-url`), because hubstitute usually runs
-  behind a port mapping or an ingress.
+  behind a port mapping or an ingress. They never depend on the request's `Host`. Paths are
+  `api.github.com`-shaped (no `/api/v3` prefix); see §14.
 - **IDs.** Numeric IDs come from database sequences. `node_id` is an opaque, stable string
-  derived from the type and the ID.
+  derived from the type and the ID: base64 of GitHub's legacy format (`04:User42`).
 
 ### v1 endpoint scope
 
@@ -187,21 +205,37 @@ organisations, memberships and tokens.
 
 ### Two kinds of credentials, accepted on every GitHub endpoint
 
-1. **OIDC JWTs** (`Authorization: Bearer <jwt>`), validated against the configured issuer's JWKS
-   using Spring Security's resource-server support. A token is recognised as a JWT by its shape
-   and issuer.
+1. **OIDC JWTs** (`Authorization: Bearer <jwt>` or `token <jwt>`), validated against the
+   configured issuer's JWKS using Spring Security's resource-server support. A token is
+   recognised as a JWT by its shape and issuer. The keys come from the issuer's discovery
+   document, or from `hubstitute.auth.jwk-set-uri` when the issuer URL isn't reachable from
+   hubstitute (e.g. in compose, where clients and hubstitute see the provider under different
+   host names). The issuer claim is checked either way.
 2. **hubstitute tokens**: opaque, long-lived, PAT-like strings (`Authorization: token …` or
    `Bearer …`), stored hashed. This is what GitHub clients are normally configured with.
 
 A request with neither is anonymous. Anonymous requests can only read public resources, as on
-GitHub.
+GitHub. As observed on GitHub, an `Authorization` header with any other scheme is ignored, so
+the request is anonymous too (`401 Requires authentication` where a user is needed). A token
+that fails validation (bad signature, expired, other issuer, not a JWT) gets
+`401 Bad credentials`.
 
 ### Just-in-time users
 
 The first time a valid JWT arrives, the user is created. The user is keyed by (`iss`, `sub`); the
 login comes from a configurable claim (default `preferred_username`). If the claim changes later,
 the login is updated, like a GitHub rename. No separate "whoami" endpoint is needed:
-`GET /user` returns the (possibly just created) user.
+`GET /user` returns the (possibly just created) user. Name, email and the admin flag are
+refreshed from every token too.
+
+- Logins are unique case-insensitively, as on GitHub. A token whose login claim is missing or
+  isn't a valid GitHub login, or whose login belongs to another account, gets `401` with a
+  message naming the problem.
+- Concurrent first requests for the same identity create one user: provisioning retries on a
+  unique-constraint or optimistic-lock conflict.
+- Users and organisations share one `account` table (GitHub's numeric IDs are shared between
+  them, and both own repositories), distinguished by a `type` column.
+- Avatars: `avatar_url` points at `/_hubstitute/avatars/u/{id}`, which isn't served yet (§13).
 
 ### Admins
 
@@ -219,13 +253,15 @@ hubstitute:
 
 It's a specific role, not "any role": IdPs such as Keycloak put default roles into every token.
 Admins may call the GHES-shaped `/admin/...` endpoints and the `/_hubstitute/...` admin API.
-Since everything is protected by role, all of it shares one port.
+Since everything is protected by role, all of it shares one port. Without credentials, the admin
+API answers `401`; a user without the role gets `403 Must be a site administrator`.
 
 An OIDC issuer is therefore **mandatory**: it's the only way the first user gets in. The Docker
 quickstart ships a compose file with
 [navikt/mock-oauth2-server](https://github.com/navikt/mock-oauth2-server) (MIT), and tests use
 the same server in-process. Being a real OIDC server that issues real signed tokens, it doesn't
-break the "no mocks" rule.
+break the "no mocks" rule. In tests it runs on its Netty server; its OkHttp `mockwebserver`
+dependency is excluded, since the enforcer bans it.
 
 ### Bootstrap flow (tests and local environments)
 
@@ -255,8 +291,27 @@ ends. It's scoped to the run's repository.
 ## 6. Persistence
 
 - **Ebean** for the database model, with SQL that doesn't depend on a particular database.
-  **PostgreSQL** is the primary database. H2 and others must work, too.
-- **Liquibase** owns the schema. Ebean's own DDL generation and migrations are turned off.
+  **PostgreSQL** is the only supported database for now; others (H2, …) are a later goal (§13),
+  so no PostgreSQL-specific SQL.
+- **Liquibase** owns the schema, with hand-written XML changelogs under
+  `db/changelog/` (one file per changeset, included from `db.changelog-master.xml`). Ebean's own DDL generation and migrations are turned off. A test
+  (`SchemaTest`) has Ebean generate its DDL into a scratch schema and compares columns, types,
+  nullability and primary and unique keys with the migrated one, so the model and the
+  changesets can't drift apart.
+- **Transactions** belong to Spring. Ebean joins them through `ebean-spring-txn`, and code uses
+  Spring's `@Transactional` or `TransactionTemplate`. The Ebean `Database` bean depends on
+  Liquibase, so it starts on a migrated schema. Ebean wants a default database, so the first
+  instance in a JVM is the default; later ones (several Spring contexts in one test JVM) get a
+  unique name. Code always uses the injected `Database`, never Ebean's static `DB`.
+- **Entities** are listed explicitly (`EbeanConfiguration.ENTITIES`) and enhanced at build time
+  by `ebean-maven-plugin`.
+- **Schema conventions:**
+  - Primary keys are UUIDs wherever the API allows it. Where GitHub's API exposes an ID as an
+    integer (accounts, repositories, issues, workflow runs, …), the primary key is a `bigint`
+    from a database sequence, and that number is the API's `id`.
+  - Optimistic locking with a `version` column holding an `Instant` (`timestamp with time
+    zone`), which Ebean sets on every update. `created_at`/`updated_at` have the same type.
+  - Changesets are authored `vilmos.nagy`.
 - **JGit bare repositories** on the filesystem, under `${hubstitute.data-dir}/repositories/{repoId}.git`.
   They're keyed by repository ID, not name, so renames and transfers don't move directories.
   In Kubernetes, this is a PVC.
@@ -385,13 +440,21 @@ the rest of the admin API, health stays anonymous.
 Same philosophy as the rest of the code: **integration tests, almost 100 % coverage, almost no
 unit tests, no mocks at all.** Every regression must be caught by a test.
 
-- **Harness:** tests start the real Spring Boot application on a random port, against PostgreSQL
+- **Harness:** tests start the real Spring Boot application on a free port, against PostgreSQL
   (Testcontainers) and an in-process mock-oauth2-server. They talk to it only over HTTP and git.
+  The port is picked before the context starts, so `hubstitute.external-url` can name it and
+  tests can tell external URLs from the request's host (they call `127.0.0.1`, URLs say
+  `localhost`).
 - **Real clients:** tests use real GitHub clients, e.g. `hub4j/github-api`. They use JGit (and the
   `git` CLI in a container for a few smoke tests) for clone and push. A few `gh` CLI smoke tests
   run in a container. If a real client can't use an endpoint, it isn't compatible, whatever the
   JSON looks like.
-- **Spec validation** of every response, plus the operation-coverage check (§4).
+- **Spec validation** of every response, plus the operation-coverage check (§4). A servlet
+  filter in the test configuration validates each response against the trimmed spec; a JUnit
+  extension fails the test on a violation. Operations answered with a 2xx are recorded in
+  `target/exercised-operations.txt`, and `OperationCoverageIT` (Failsafe, so it runs after the
+  whole Surefire suite) checks that the list covers `openapi/operations.txt`. When running a
+  subset of tests, pass `-DskipITs`.
 - **Banned dependencies:** Mockito, WireMock and similar are banned through the Maven Enforcer
   plugin.
 - **Where the suite lives:** in `hubstitute-server`, the module that has the whole application.
@@ -454,7 +517,7 @@ implements. Two build-only modules were added (`hubstitute-openapi-trimmer`,
 
 ### Phase 1: Persistence, auth and users
 
-- Ebean and Liquibase on PostgreSQL. An H2 profile.
+- Ebean and Liquibase on PostgreSQL.
 - The test harness: PostgreSQL in Testcontainers, in-process mock-oauth2-server, the app on a
   random port, response validation against the spec.
 - OIDC JWT validation, just-in-time users, admins from the configured role.
@@ -467,6 +530,9 @@ detection works, and invalid or expired tokens are rejected with GitHub's error 
 
 **Review focus:** the auth model, the schema conventions, the shared API plumbing everything else
 builds on.
+
+**Status:** done. The H2 profile moved out of scope (§1, §13). `compose.yaml` at the repository
+root is the quickstart (README).
 
 ### Phase 2: Tokens, organisations and rate limits
 
@@ -567,26 +633,20 @@ a seeded workflow end to end.
   act executor.
 - Labels, reviews, commit statuses, check runs, releases, collaborators.
 - Webhooks, GitHub App authentication, GraphQL, SSH transport, a read-only web UI.
+- Databases other than PostgreSQL, starting with H2, and running the suite against each.
+- Serving avatars (`/_hubstitute/avatars/...`).
 
 ## 14. Open questions
 
 - **Licence.** Not chosen yet. Until it is, the repository has no licence file, and the vendored
   OpenAPI spec keeps its own MIT notice.
 - **Dependency update bot.** Renovate or Dependabot.
-- **Liquibase changesets.** Written by hand, or generated from Ebean's DDL diff and reviewed?
-  Proposal: written by hand, with a test checking that the Ebean model matches the migrated
-  schema.
-- **Database coverage in CI.** Should the full integration suite run against both PostgreSQL and
-  H2? That's the only way to be sure the SQL really is database-independent.
 - **New Java releases.** When a dependency (e.g. something ASM-based) doesn't support the newest
   Java yet, do we wait to upgrade, or compile with `--release` at the previous version until it
   does?
 - **Docker image and executors.** One image with an environment variable choosing the executor
   (proposed above), or one image tag per executor?
-- **Ebean and Spring transactions.** How Ebean's transactions integrate with Spring's. To be
-  settled in phase 1.
 - **Request journal.** In or out (§9)?
-- **Discriminators GitHub's spec gets wrong.** `GET /user` answers `oneOf` private or public user,
-  discriminated by `user_view_type`, but neither schema marks that property as required.
-  openapi-generator warns, and generates a `@JsonTypeInfo` interface. Phase 1 decides whether we
-  serialise through that interface or the concrete classes.
+- **GHES path prefix.** GHES serves the API under `/api/v3`, and some clients (`gh` with a
+  custom host, act) assume that layout for anything that isn't `api.github.com`. Do we serve
+  both, or only the `api.github.com` layout? To be settled when the `gh` smoke tests arrive.

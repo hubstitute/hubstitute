@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Liquibase owns the schema; Ebean's DDL generation is off (DESIGN.md §6).
+  Changesets are written by hand. SchemaTest checks that they match the Ebean model.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <include file="changes/0001-account.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

@@ -38,10 +38,16 @@
         <hubstitute.openapi.spec>${hubstitute.openapi.dir}/github/api.github.com.2026-03-10.json</hubstitute.openapi.spec>
         <hubstitute.openapi.operations>${hubstitute.openapi.dir}/operations.txt</hubstitute.openapi.operations>
 
+        <ebean.version>19.6.0</ebean.version>
+        <ebean-maven-plugin.version>19.8.0</ebean-maven-plugin.version>
         <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
         <google-java-format.version>2.0.0</google-java-format.version>
         <jacoco.version>0.8.16</jacoco.version>
         <openapi-generator.version>7.28.0</openapi-generator.version>
+        <github-api.version>1.330</github-api.version>
+        <mock-oauth2-server.version>8.1.0</mock-oauth2-server.version>
+        <okhttp.version>5.5.1</okhttp.version>
+        <openapi-request-validator.version>3.0.0</openapi-request-validator.version>
         <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
         <!-- Newer than Spring Boot's managed version, which predates Java 27 -->
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>

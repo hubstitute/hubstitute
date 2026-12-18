@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <changeSet id="0001-account" author="vilmos.nagy">
+    <createTable tableName="account">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_account" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="type" type="varchar(20)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="login" type="varchar(39)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="login_key" type="varchar(39)">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_account_login_key"/>
+      </column>
+      <column name="name" type="varchar(255)"/>
+      <column name="email" type="varchar(255)"/>
+      <column name="site_admin" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="oidc_issuer" type="varchar(1024)"/>
+      <column name="oidc_subject" type="varchar(255)"/>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="account" columnNames="oidc_issuer, oidc_subject"
+        constraintName="uq_account_oidc_issuer_oidc_subject"/>
+  </changeSet>
+
+</databaseChangeLog>

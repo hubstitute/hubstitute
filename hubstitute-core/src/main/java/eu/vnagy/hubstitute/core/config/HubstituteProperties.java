@@ -1,0 +1,42 @@
+package eu.vnagy.hubstitute.core.config;
+
+import java.net.URI;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * hubstitute's own configuration, under {@code hubstitute.*}.
+ *
+ * @param externalUrl the base URL clients reach hubstitute at. Every URL in a response is built
+ *     from it, because hubstitute usually runs behind a port mapping or an ingress (DESIGN.md §4).
+ * @param auth identity settings (DESIGN.md §5)
+ */
+@ConfigurationProperties("hubstitute")
+public record HubstituteProperties(
+    @DefaultValue("http://localhost:8080") URI externalUrl, @DefaultValue Auth auth) {
+
+  /**
+   * @param issuerUri the OIDC issuer. Mandatory: it's the only way the first user gets in. Tokens
+   *     must carry exactly this {@code iss}.
+   * @param jwkSetUri where to fetch the issuer's signing keys. Optional: by default they're found
+   *     through the issuer's discovery document. Set it when hubstitute reaches the issuer under a
+   *     different URL than clients do, e.g. inside a compose network.
+   * @param loginClaim the claim holding the GitHub login
+   * @param adminClaim the claim holding roles; a dotted path for nested claims
+   * @param adminRole the role that makes a user a site admin
+   */
+  public record Auth(
+      URI issuerUri,
+      URI jwkSetUri,
+      @DefaultValue("preferred_username") String loginClaim,
+      @DefaultValue("realm_access.roles") String adminClaim,
+      @DefaultValue("hubstitute-admin") String adminRole) {
+
+    public Auth {
+      if (issuerUri == null) {
+        throw new IllegalArgumentException(
+            "hubstitute.auth.issuer-uri must be set: an OIDC issuer is the only way users get in");
+      }
+    }
+  }
+}

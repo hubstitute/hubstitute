@@ -14,6 +14,11 @@
     <name>hubstitute-server</name>
     <description>The runnable Spring Boot application and its Docker image.</description>
 
+    <properties>
+        <!-- Written by the Surefire suite, checked by OperationCoverageIT (DESIGN.md §4) -->
+        <hubstitute.exercised-operations>${project.build.directory}/exercised-operations.txt</hubstitute.exercised-operations>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>eu.vnagy.hubstitute</groupId>
@@ -26,6 +31,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
         </dependency>
 
         <dependency>
@@ -41,8 +51,61 @@
             </exclusions>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- A real OIDC server issuing real signed tokens (DESIGN.md §5), run in-process on
+             its Netty server. Its MockWebServer-based server isn't used, and the library is
+             banned (no mocks), so it's excluded. -->
+        <dependency>
+            <groupId>no.nav.security</groupId>
+            <artifactId>mock-oauth2-server</artifactId>
+            <version>${mock-oauth2-server.version}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.squareup.okhttp3</groupId>
+                    <artifactId>mockwebserver</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- SchemaTest: the DDL Ebean would generate, to compare with Liquibase's schema -->
+        <dependency>
+            <groupId>io.ebean</groupId>
+            <artifactId>ebean-ddl-generator</artifactId>
+            <version>${ebean.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- mock-oauth2-server's API returns OkHttp URLs; it came with the excluded library -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp-jvm</artifactId>
+            <version>${okhttp.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Real GitHub client (DESIGN.md §10) -->
+        <dependency>
+            <groupId>org.kohsuke</groupId>
+            <artifactId>github-api</artifactId>
+            <version>${github-api.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Validates every response against the OpenAPI description (DESIGN.md §4) -->
+        <dependency>
+            <groupId>com.atlassian.oai</groupId>
+            <artifactId>openapi-request-validator-core</artifactId>
+            <version>${openapi-request-validator.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -61,6 +124,17 @@
                     </execution>
                 </executions>
             </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Ebean's DDL generation (SchemaTest) writes into the working directory -->
+                    <workingDirectory>${project.build.directory}/surefire-workdir</workingDirectory>
+                    <systemPropertyVariables>
+                        <hubstitute.exercised-operations>${hubstitute.exercised-operations}</hubstitute.exercised-operations>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <!-- *IT tests run after packaging: they build the Docker image from the packaged jar. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -77,6 +151,7 @@
                     <systemPropertyVariables>
                         <hubstitute.server.jar>${project.build.directory}/${project.build.finalName}.jar</hubstitute.server.jar>
                         <hubstitute.server.dockerfile>${project.basedir}/Dockerfile</hubstitute.server.dockerfile>
+                        <hubstitute.exercised-operations>${hubstitute.exercised-operations}</hubstitute.exercised-operations>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

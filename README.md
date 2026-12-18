@@ -4,9 +4,9 @@ A clean-room, self-hostable emulator of the GitHub REST API. It keeps real state
 organisations, repositories with real git storage, issues, pull requests, workflow runs) and
 survives restarts. Point a GitHub client at it, and test or develop without github.com.
 
-> **Status:** early development. Only the skeleton (phase 0) exists: the build, a health
-> endpoint and a Docker image. No GitHub endpoint works yet. See [DESIGN.md](DESIGN.md) for the
-> design and the implementation phases.
+> **Status:** early development. Phase 1 is done: users come from an OIDC provider, and
+> `GET /user` and `GET /users/{username}` work. See [DESIGN.md](DESIGN.md) for the design and
+> the implementation phases.
 
 ## Why
 
@@ -24,7 +24,7 @@ survives restarts. Point a GitHub client at it, and test or develop without gith
 - GitHub REST API wire compatibility for repositories, contents, the Git Data API, compare,
   issues, pull requests and GitHub Actions (workflows, dispatches, runs, jobs, logs).
 - Git clone and push over smart HTTP, backed by JGit.
-- Durable storage: PostgreSQL (or another database) plus bare git repositories on disk.
+- Durable storage: PostgreSQL plus bare git repositories on disk.
 - Identity from any OIDC provider (Keycloak, Dex, mock-oauth2-server, …), with PAT-like tokens
   for GitHub clients.
 - Two workflow executors: a mock executor whose outcomes tests control, and an act-based executor
@@ -45,6 +45,33 @@ curl localhost:8080/_hubstitute/health
 ```
 
 The coverage report ends up in `hubstitute-coverage/target/site/jacoco/`.
+
+## Running locally
+
+`compose.yaml` starts hubstitute with PostgreSQL and
+[mock-oauth2-server](https://github.com/navikt/mock-oauth2-server) as the OIDC provider. Any
+`client_id` gets a token for a user of that name; `admin` is a site admin.
+
+```bash
+mvn package -DskipTests
+docker compose up --build        # or: podman compose up --build
+
+TOKEN=$(curl -s localhost:8081/default/token -d grant_type=client_credentials \
+          -d client_id=alice -d client_secret=x | jq -r .access_token)
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/user
+```
+
+hubstitute is configured with Spring Boot properties or environment variables:
+
+| Property | Default | |
+|---|---|---|
+| `spring.datasource.url`, `.username`, `.password` | | PostgreSQL connection |
+| `hubstitute.external-url` | `http://localhost:8080` | Base of every URL in responses |
+| `hubstitute.auth.issuer-uri` | (required) | OIDC issuer |
+| `hubstitute.auth.jwk-set-uri` | from the issuer's discovery document | Where to fetch signing keys |
+| `hubstitute.auth.login-claim` | `preferred_username` | Claim holding the GitHub login |
+| `hubstitute.auth.admin-claim` | `realm_access.roles` | Claim (dotted path) holding roles |
+| `hubstitute.auth.admin-role` | `hubstitute-admin` | Role that makes a site admin |
 
 ## Compatibility and clean-room policy
 

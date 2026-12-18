@@ -20,15 +20,34 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-liquibase</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.ebean</groupId>
+            <artifactId>ebean-postgres</artifactId>
+            <version>${ebean.version}</version>
+        </dependency>
+        <!-- Lets Ebean join Spring-managed transactions (DESIGN.md §6) -->
+        <dependency>
+            <groupId>io.ebean</groupId>
+            <artifactId>ebean-spring-txn</artifactId>
+            <version>${ebean.version}</version>
+        </dependency>
         <!-- Used by the generated DTOs -->
-        <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-context</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-annotations</artifactId>
-        </dependency>
         <dependency>
             <groupId>jakarta.annotation</groupId>
             <artifactId>jakarta.annotation-api</artifactId>
@@ -46,6 +65,14 @@
         </resources>
 
         <plugins>
+            <!-- Ebean entity enhancement, at process-classes. Packages: src/main/resources/ebean.mf -->
+            <plugin>
+                <groupId>io.ebean</groupId>
+                <artifactId>ebean-maven-plugin</artifactId>
+                <version>${ebean-maven-plugin.version}</version>
+                <extensions>true</extensions>
+            </plugin>
+
             <!-- 1. Trim the vendored GitHub description to the implemented operations. -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
@@ -110,7 +137,9 @@
                                 <hideGenerationTimestamp>true</hideGenerationTimestamp>
                                 <documentationProvider>none</documentationProvider>
                                 <annotationLibrary>none</annotationLibrary>
-                                <generateJsonIncludeAnnotations>false</generateJsonIncludeAnnotations>
+                                <!-- Required-but-nullable properties are written as null,
+                                     optional ones are left out, as the spec says. -->
+                                <generateJsonIncludeAnnotations>true</generateJsonIncludeAnnotations>
                                 <generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
                                 <sourceFolder>src/main/java</sourceFolder>
                             </configOptions>

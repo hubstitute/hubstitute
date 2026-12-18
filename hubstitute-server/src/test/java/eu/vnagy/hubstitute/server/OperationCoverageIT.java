@@ -1,0 +1,36 @@
+package eu.vnagy.hubstitute.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import eu.vnagy.hubstitute.server.testsupport.SpecConformance;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Every implemented operation ({@code openapi/operations.txt}) is exercised by at least one test
+ * that got a successful response (DESIGN.md §4).
+ *
+ * <p>The Surefire suite records exercised operations into a file; this test runs afterwards, in
+ * Failsafe. When running only some tests, skip it with {@code -DskipITs}.
+ */
+class OperationCoverageIT {
+
+  @Test
+  void everyImplementedOperationIsExercised() throws IOException {
+    Path file = Path.of(System.getProperty(SpecConformance.EXERCISED_FILE_PROPERTY));
+    assertThat(file).as("written by the Surefire suite").exists();
+    Set<String> exercised = new TreeSet<>(Files.readAllLines(file));
+
+    Set<String> implemented = new TreeSet<>();
+    SpecConformance.operations().forEach(op -> implemented.add(op.operationId()));
+
+    assertThat(implemented).isNotEmpty();
+    assertThat(exercised)
+        .as("operations with a successful response in a test")
+        .containsAll(implemented);
+  }
+}

@@ -6,3 +6,4 @@
 # implement it, and test it. See DESIGN.md §4.
 
 users/get-authenticated
+users/get-by-username

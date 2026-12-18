@@ -6,6 +6,15 @@ spring:
       enabled: true
   main:
     banner-mode: off
+  web:
+    resources:
+      # No static resources: unknown paths answer GitHub's 404 (ApiExceptionHandler).
+      add-mappings: false
+  # The database comes from spring.datasource.* (e.g. SPRING_DATASOURCE_URL); PostgreSQL is
+  # the primary database (DESIGN.md §6).
+  liquibase:
+    # Liquibase owns the schema, with XML changelogs in hubstitute-core.
+    change-log: classpath:db/changelog/db.changelog-master.xml
 
 management:
   endpoints:
@@ -19,3 +28,13 @@ management:
     health:
       probes:
         enabled: true
+
+# hubstitute's own settings (HubstituteProperties):
+# hubstitute:
+#   external-url: http://localhost:8080
+#   auth:
+#     issuer-uri: (mandatory)
+#     jwk-set-uri: (optional)
+#     login-claim: preferred_username
+#     admin-claim: realm_access.roles
+#     admin-role: hubstitute-admin

@@ -47,11 +47,14 @@ and embed the literal value in later commands, rather than `${VAR}` expansions.
 
 - Maven multi-module. Java: always the latest Java release (currently 27).
 - Spring Boot (Spring MVC on virtual threads), Ebean, Liquibase (owns the schema), JGit.
-- SQL must stay database-independent: PostgreSQL is primary, H2 must work too.
+- SQL must stay database-independent. PostgreSQL is the only supported database for now; other
+  databases (H2, …) are a later goal, so don't use PostgreSQL-specific SQL.
 - `mvn verify` runs everything: formatting check (Spotless, google-java-format), enforcer, tests,
   and the coverage gate in `hubstitute-coverage`. Run `mvn spotless:apply` before building.
 - The integration test suite lives in `hubstitute-server`. `*IT` tests (run by Failsafe after
-  `package`) are for tests that need the packaged jar or the Docker image.
+  `package`) are for tests that need the packaged jar or the Docker image, plus
+  `OperationCoverageIT`, which needs the whole Surefire suite to have run. When running a subset
+  of tests (`-Dtest=...`), pass `-DskipITs`.
 - Implementing a GitHub endpoint starts with adding its `operationId` to `openapi/operations.txt`.
   The vendored spec under `openapi/github/` is never edited by hand.
 

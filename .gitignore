@@ -4,3 +4,6 @@ target/
 *.iml
 .vscode/
 .DS_Store
+
+# Written by Ebean DDL generation (SchemaTest) when run from an IDE
+*-create-all.sql
