@@ -55,8 +55,9 @@ and embed the literal value in later commands, rather than `${VAR}` expansions.
   `package`) are for tests that need the packaged jar or the Docker image, plus
   `OperationCoverageIT`, which needs the whole Surefire suite to have run. When running a subset
   of tests (`-Dtest=...`), pass `-DskipITs`.
-- Implementing a GitHub endpoint starts with adding its `operationId` to `openapi/operations.txt`.
-  The vendored spec under `openapi/github/` is never edited by hand.
+- Implementing a GitHub endpoint starts with adding its `operationId` to `openapi/operations.txt`
+  (or `openapi/operations-ghes.txt` for the GHES-only endpoints that aren't in api.github.com's
+  description). The vendored specs under `openapi/github/` are never edited by hand.
 
 ## Git
 

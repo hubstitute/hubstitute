@@ -10,5 +10,6 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
   <include file="changes/0001-account.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0002-org-membership-and-access-token.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

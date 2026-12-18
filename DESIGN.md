@@ -131,6 +131,14 @@ and JDBC calls underneath, and virtual threads make that cheap.
     description of the latest API version), pinned to a commit. `openapi/README.md` records the
     commit and how to update it.
   - The list is `openapi/operations.txt`. Listing an operation that doesn't exist fails the build.
+  - The GHES-only endpoints that bootstrapping uses (§5: site-admin users, organisations and
+    impersonation tokens, and the OAuth Authorizations API) aren't in `api.github.com`'s
+    description. They come from GitHub Enterprise Server's description, vendored from the same
+    commit (`openapi/github/ghes-<release>.<version>.json`, the newest release, same API
+    version), with their own list, `openapi/operations-ghes.txt`. Both are trimmed separately,
+    and the GHES DTOs go into a package of their own (`…github.model.ghes`), so that schemas both
+    descriptions define can't clash. Response validation checks each operation against the
+    description it comes from.
   - `hubstitute-openapi-trimmer` keeps the listed operations and every component they reference,
     transitively (including discriminator mappings), and drops webhooks and unused tags. The
     result is on `hubstitute-core`'s classpath as `hubstitute/openapi/api.github.com.json`, for
@@ -160,10 +168,15 @@ and JDBC calls underneath, and virtual threads make that cheap.
   answers every request with `2022-11-28`; we follow the documentation instead.
 - **Common behaviour**, implemented once:
   - `Accept: application/vnd.github+json`.
-  - Error bodies `{"message", "documentation_url", "status"}`, plus `errors[]` for 422s. As
-    observed on GitHub, `status` is a string and `documentation_url` is
-    `https://docs.github.com/rest` for generic errors. Unknown paths and unsupported methods get
-    `404 Not Found`.
+  - Error bodies `{"message", "documentation_url", "status"}`. As observed on GitHub, `status`
+    is a string and `documentation_url` is `https://docs.github.com/rest` for generic errors.
+    Unknown paths and unsupported methods get `404 Not Found`.
+  - `422 Validation Failed` bodies are `{"message", "errors", "documentation_url"}`, with
+    GitHub's documented error codes (`missing_field`, `invalid`, `already_exists`, `custom`).
+    The description's `validation-error` allows no other property, so they have no `status`.
+  - Request bodies are JSON whatever their `Content-Type` says, as on GitHub (`curl -d` sends a
+    form content type). A body that isn't JSON gets `400 Problems parsing JSON`; a value of the
+    wrong type, or outside an enum, gets a `422` for that field.
   - Responses are always `application/json`, whatever the `Accept` header asks for.
   - Pagination with `per_page`/`page` and RFC 8288 `Link` headers.
   - Rate-limit headers (`x-ratelimit-*`).
@@ -213,6 +226,11 @@ organisations, memberships and tokens.
    host names). The issuer claim is checked either way.
 2. **hubstitute tokens**: opaque, long-lived, PAT-like strings (`Authorization: token …` or
    `Bearer …`), stored hashed. This is what GitHub clients are normally configured with.
+   - They look like GitHub's OAuth tokens: `gho_` and 36 random letters and digits. Only their
+     SHA-256 is stored (GitHub's `hashed_token`), so a token is shown once, when it's created.
+   - A credential with one of GitHub's token prefixes (`ghp_`, `gho_`, …, `github_pat_`) is a
+     hubstitute token, anything else a JWT. Unknown tokens get `401 Bad credentials`.
+   - A token acts as its user, with the admin flag the user's last JWT set.
 
 A request with neither is anonymous. Anonymous requests can only read public resources, as on
 GitHub. As observed on GitHub, an `Authorization` header with any other scheme is ignored, so
@@ -236,6 +254,10 @@ refreshed from every token too.
 - Users and organisations share one `account` table (GitHub's numeric IDs are shared between
   them, and both own repositories), distinguished by a `type` column.
 - Avatars: `avatar_url` points at `/_hubstitute/avatars/u/{id}`, which isn't served yet (§13).
+- A user a site admin created (`POST /admin/users`) has no OIDC identity yet. The first JWT with
+  that login claims it: from then on, the user is keyed by that JWT's (`iss`, `sub`), and the
+  token's login case, name and email win. Organisations can't be logged into: a JWT with an
+  organisation's login gets `401`, like any login conflict.
 
 ### Admins
 
@@ -273,7 +295,31 @@ dependency is excluded, since the enforcer bans it.
 5. Configure the system under test with that token. From here on it behaves like a GitHub PAT.
 
 The admin endpoints are taken from the GHES section of GitHub's spec, so bootstrapping uses
-GitHub-shaped endpoints too.
+GitHub-shaped endpoints too. Where hubstitute differs from GitHub Enterprise Server:
+
+- `POST /admin/users` normalises logins as GHES documents (`octo_cat` becomes `octo-cat`), and
+  refuses `suspended: true` with a `422`: hubstitute doesn't suspend users.
+- `POST /admin/users/{username}/authorizations` always creates a new token (`201`). GHES returns
+  an existing one (`200`); hubstitute only keeps hashes. `DELETE` revokes all of the user's
+  impersonation tokens, and none of their own.
+- `POST /authorizations` creates a token for the caller, whichever way they authenticated.
+  hubstitute has no OAuth apps: `client_id` and `client_secret` are ignored, and every token
+  belongs to one pseudo-app (client ID `00000000000000000000`, named after the token's note).
+
+### Organisations and memberships (v1)
+
+- `POST /admin/organizations` creates the organisation and makes `admin` its owner.
+- Anyone may read an organisation. Owners and site admins also see its private details and
+  settings; everyone else gets those as `null` or not at all.
+- Owners and site admins add members, change roles and remove members
+  (`PUT`/`DELETE /orgs/{org}/memberships/{username}`). Members may read memberships.
+- **No invitations:** a membership is `active` at once, where GitHub would invite the user and
+  report `pending` until they accept. Nothing in hubstitute sends emails, so there's no one to
+  accept.
+- `GET /orgs/{org}/members/{username}` answers `204`/`404` (without a body, as the spec has it)
+  to members and site admins, and redirects everyone else to the public membership check, as
+  GitHub does. There are no public memberships yet, so that check answers `404`.
+- Nothing stops an owner from removing the last owner; a site admin can repair that.
 
 ### Workflow tokens
 
@@ -534,15 +580,17 @@ builds on.
 **Status:** done. The H2 profile moved out of scope (§1, §13). `compose.yaml` at the repository
 root is the quickstart (README).
 
-### Phase 2: Tokens, organisations and rate limits
+### Phase 2: Tokens and organisations
 
 - `POST /authorizations`, `POST`/`DELETE /admin/users/{username}/authorizations`.
 - `POST /admin/users`, `POST /admin/organizations`, `GET /orgs/{org}`, minimal membership.
 - hubstitute token authentication on all endpoints.
-- `GET /rate_limit`, rate-limit headers, and the admin API's rate-limit simulation and reset.
 
-**Done when:** the full bootstrap flow (§5) works with a real client, and a client gets GitHub's
-rate-limit responses when the admin API exhausts its quota.
+**Done when:** the full bootstrap flow (§5) works with a real client.
+
+**Status:** done. Rate limits moved to phase 8. The GHES-only endpoints brought in GitHub
+Enterprise Server's description (§4). Minimal membership is `GET`/`PUT`/`DELETE
+/orgs/{org}/memberships/{username}` and `GET /orgs/{org}/members/{username}`.
 
 ### Phase 3: Repositories and git hosting
 
@@ -595,12 +643,14 @@ non-mergeable and refuse to merge.
 releases it with `failure`, and sees the final state through the runs API. Without an executor,
 the run stays `queued`. With two executors, startup fails.
 
-### Phase 8: Fault injection
+### Phase 8: Fault injection and rate limits
 
 - Admin API fault injection (status codes, latency) on request patterns.
+- `GET /rate_limit`, rate-limit headers, and the admin API's rate-limit simulation and reset.
 - Optionally, the request journal.
 
-**Done when:** a client's retry behaviour can be driven deterministically from a test.
+**Done when:** a client's retry behaviour can be driven deterministically from a test, and a
+client gets GitHub's rate-limit responses when the admin API exhausts its quota.
 
 ### Phase 9: executor-act
 

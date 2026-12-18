@@ -1,0 +1,12 @@
+# The GitHub Enterprise Server operations hubstitute implements, one operationId per line.
+#
+# These operations exist only in GitHub Enterprise Server's description, not in api.github.com's:
+# the site-admin endpoints and the (deprecated) OAuth Authorizations API that hubstitute uses for
+# bootstrapping (DESIGN.md §5). Everything else goes into operations.txt. DTOs are generated into
+# a package of their own (eu.vnagy.hubstitute.core.github.model.ghes).
+
+enterprise-admin/create-user
+enterprise-admin/create-org
+enterprise-admin/create-impersonation-o-auth-token
+enterprise-admin/delete-impersonation-o-auth-token
+oauth-authorizations/create-authorization

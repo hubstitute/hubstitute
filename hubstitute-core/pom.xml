@@ -17,6 +17,7 @@
     <properties>
         <!-- Ends up on the classpath, for response validation in tests (DESIGN.md §4). -->
         <hubstitute.openapi.trimmed>${project.build.directory}/generated-resources/openapi/hubstitute/openapi/api.github.com.json</hubstitute.openapi.trimmed>
+        <hubstitute.openapi.ghes.trimmed>${project.build.directory}/generated-resources/openapi/hubstitute/openapi/ghes.json</hubstitute.openapi.ghes.trimmed>
     </properties>
 
     <dependencies>
@@ -73,7 +74,7 @@
                 <extensions>true</extensions>
             </plugin>
 
-            <!-- 1. Trim the vendored GitHub description to the implemented operations. -->
+            <!-- 1. Trim the vendored GitHub descriptions to the implemented operations. -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
@@ -95,6 +96,23 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>trim-openapi-ghes</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>eu.vnagy.hubstitute.openapi.trimmer.OpenApiTrimmer</mainClass>
+                            <includeProjectDependencies>false</includeProjectDependencies>
+                            <includePluginDependencies>true</includePluginDependencies>
+                            <arguments>
+                                <argument>${hubstitute.openapi.ghes.spec}</argument>
+                                <argument>${hubstitute.openapi.ghes.operations}</argument>
+                                <argument>${hubstitute.openapi.ghes.trimmed}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
                 <dependencies>
                     <dependency>
@@ -105,7 +123,9 @@
                 </dependencies>
             </plugin>
 
-            <!-- 2. Generate DTOs, and only DTOs, from the trimmed description. -->
+            <!-- 2. Generate DTOs, and only DTOs, from the trimmed descriptions. GHES-only
+                 operations get their own package, so that schemas both descriptions define
+                 under the same name can't clash. -->
             <plugin>
                 <groupId>org.openapitools</groupId>
                 <artifactId>openapi-generator-maven-plugin</artifactId>
@@ -139,6 +159,39 @@
                                 <annotationLibrary>none</annotationLibrary>
                                 <!-- Required-but-nullable properties are written as null,
                                      optional ones are left out, as the spec says. -->
+                                <generateJsonIncludeAnnotations>true</generateJsonIncludeAnnotations>
+                                <generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
+                                <sourceFolder>src/main/java</sourceFolder>
+                            </configOptions>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>generate-ghes-dtos</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${hubstitute.openapi.ghes.trimmed}</inputSpec>
+                            <generatorName>spring</generatorName>
+                            <modelPackage>eu.vnagy.hubstitute.core.github.model.ghes</modelPackage>
+                            <generateApis>false</generateApis>
+                            <generateApiTests>false</generateApiTests>
+                            <generateApiDocumentation>false</generateApiDocumentation>
+                            <generateModels>true</generateModels>
+                            <generateModelTests>false</generateModelTests>
+                            <generateModelDocumentation>false</generateModelDocumentation>
+                            <generateSupportingFiles>false</generateSupportingFiles>
+                            <configOptions>
+                                <useSpringBoot4>true</useSpringBoot4>
+                                <useJackson3>true</useJackson3>
+                                <useRecords>true</useRecords>
+                                <useJakartaEe>true</useJakartaEe>
+                                <useBeanValidation>false</useBeanValidation>
+                                <openApiNullable>false</openApiNullable>
+                                <hideGenerationTimestamp>true</hideGenerationTimestamp>
+                                <documentationProvider>none</documentationProvider>
+                                <annotationLibrary>none</annotationLibrary>
                                 <generateJsonIncludeAnnotations>true</generateJsonIncludeAnnotations>
                                 <generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
                                 <sourceFolder>src/main/java</sourceFolder>

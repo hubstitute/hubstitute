@@ -4,9 +4,10 @@ A clean-room, self-hostable emulator of the GitHub REST API. It keeps real state
 organisations, repositories with real git storage, issues, pull requests, workflow runs) and
 survives restarts. Point a GitHub client at it, and test or develop without github.com.
 
-> **Status:** early development. Phase 1 is done: users come from an OIDC provider, and
-> `GET /user` and `GET /users/{username}` work. See [DESIGN.md](DESIGN.md) for the design and
-> the implementation phases.
+> **Status:** early development. Phase 2 is done: users come from an OIDC provider, site admins
+> create users, organisations and tokens over GitHub Enterprise Server's admin endpoints, and
+> GitHub clients work with those tokens for users and organisation memberships. See
+> [DESIGN.md](DESIGN.md) for the design and the implementation phases.
 
 ## Why
 
@@ -59,6 +60,20 @@ docker compose up --build        # or: podman compose up --build
 TOKEN=$(curl -s localhost:8081/default/token -d grant_type=client_credentials \
           -d client_id=alice -d client_secret=x | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/user
+```
+
+GitHub clients are usually configured with a personal access token. As a site admin, create an
+organisation, a user for your system under test, and a token for that user:
+
+```bash
+ADMIN=$(curl -s localhost:8081/default/token -d grant_type=client_credentials \
+          -d client_id=admin -d client_secret=x | jq -r .access_token)
+curl -H "Authorization: Bearer $ADMIN" localhost:8080/admin/users -d '{"login": "ci-bot"}'
+curl -H "Authorization: Bearer $ADMIN" localhost:8080/admin/organizations \
+     -d '{"login": "octo-org", "admin": "ci-bot"}'
+PAT=$(curl -s -H "Authorization: Bearer $ADMIN" localhost:8080/admin/users/ci-bot/authorizations \
+        -d '{"scopes": ["repo"]}' | jq -r .token)
+curl -H "Authorization: token $PAT" localhost:8080/orgs/octo-org
 ```
 
 hubstitute is configured with Spring Boot properties or environment variables:

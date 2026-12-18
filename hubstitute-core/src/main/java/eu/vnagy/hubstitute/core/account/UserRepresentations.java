@@ -1,8 +1,11 @@
 package eu.vnagy.hubstitute.core.account;
 
 import eu.vnagy.hubstitute.core.api.ApiUrls;
+import eu.vnagy.hubstitute.core.github.model.NullableSimpleUser;
 import eu.vnagy.hubstitute.core.github.model.PrivateUser;
 import eu.vnagy.hubstitute.core.github.model.PublicUser;
+import eu.vnagy.hubstitute.core.github.model.ghes.SimpleUser;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -12,7 +15,8 @@ import java.util.Base64;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns accounts into GitHub's user representations.
+ * Turns accounts into GitHub's user representations. Organisations have them too: {@code GET
+ * /users/{org}} answers with {@code "type": "Organization"}, as on GitHub.
  *
  * <p>Properties hubstitute doesn't model yet are constant: counts are 0, profile fields are null.
  * Counts become real as the features behind them arrive (repositories in phase 3).
@@ -26,16 +30,25 @@ public class UserRepresentations {
     this.urls = urls;
   }
 
-  /** The authenticated user's own view ({@code GET /user}). */
-  public PrivateUser privateUser(Account account) {
+  /** The URLs every user representation carries. */
+  private record Links(
+      URI avatar,
+      URI url,
+      URI html,
+      URI followers,
+      String following,
+      String gists,
+      String starred,
+      URI subscriptions,
+      URI organizations,
+      URI repos,
+      String events,
+      URI receivedEvents) {}
+
+  private Links links(Account account) {
     String user = "/users/" + account.getLogin();
-    return new PrivateUser(
-        account.getLogin(),
-        account.getId(),
-        "private",
-        nodeId(account),
+    return new Links(
         avatarUrl(account),
-        "",
         urls.apiUri(user),
         urls.htmlUri("/" + account.getLogin()),
         urls.apiUri(user + "/followers"),
@@ -46,7 +59,30 @@ public class UserRepresentations {
         urls.apiUri(user + "/orgs"),
         urls.apiUri(user + "/repos"),
         urls.api(user + "/events{/privacy}"),
-        urls.apiUri(user + "/received_events"),
+        urls.apiUri(user + "/received_events"));
+  }
+
+  /** The authenticated user's own view ({@code GET /user}). */
+  public PrivateUser privateUser(Account account) {
+    Links l = links(account);
+    return new PrivateUser(
+        account.getLogin(),
+        account.getId(),
+        "private",
+        nodeId(account),
+        l.avatar(),
+        "",
+        l.url(),
+        l.html(),
+        l.followers(),
+        l.following(),
+        l.gists(),
+        l.starred(),
+        l.subscriptions(),
+        l.organizations(),
+        l.repos(),
+        l.events(),
+        l.receivedEvents(),
         account.getType().gitHubName(),
         account.isSiteAdmin(),
         account.getName(),
@@ -80,25 +116,25 @@ public class UserRepresentations {
    * hubstitute has no "public email" setting.
    */
   public PublicUser publicUser(Account account) {
-    String user = "/users/" + account.getLogin();
+    Links l = links(account);
     return new PublicUser(
         account.getLogin(),
         account.getId(),
         "public",
         nodeId(account),
-        avatarUrl(account),
+        l.avatar(),
         "",
-        urls.apiUri(user),
-        urls.htmlUri("/" + account.getLogin()),
-        urls.apiUri(user + "/followers"),
-        urls.api(user + "/following{/other_user}"),
-        urls.api(user + "/gists{/gist_id}"),
-        urls.api(user + "/starred{/owner}{/repo}"),
-        urls.apiUri(user + "/subscriptions"),
-        urls.apiUri(user + "/orgs"),
-        urls.apiUri(user + "/repos"),
-        urls.api(user + "/events{/privacy}"),
-        urls.apiUri(user + "/received_events"),
+        l.url(),
+        l.html(),
+        l.followers(),
+        l.following(),
+        l.gists(),
+        l.starred(),
+        l.subscriptions(),
+        l.organizations(),
+        l.repos(),
+        l.events(),
+        l.receivedEvents(),
         account.getType().gitHubName(),
         account.isSiteAdmin(),
         account.getName(),
@@ -124,23 +160,108 @@ public class UserRepresentations {
         null);
   }
 
+  /** The short form other resources embed, e.g. a membership's user. */
+  public NullableSimpleUser simpleUser(Account account) {
+    Links l = links(account);
+    return new NullableSimpleUser(
+        account.getName(),
+        null,
+        account.getLogin(),
+        account.getId(),
+        nodeId(account),
+        l.avatar(),
+        "",
+        l.url(),
+        l.html(),
+        l.followers(),
+        l.following(),
+        l.gists(),
+        l.starred(),
+        l.subscriptions(),
+        l.organizations(),
+        l.repos(),
+        l.events(),
+        l.receivedEvents(),
+        account.getType().gitHubName(),
+        account.isSiteAdmin(),
+        null,
+        "public");
+  }
+
+  /** The short form, as GitHub Enterprise Server's description has it (same schema). */
+  public SimpleUser ghesSimpleUser(Account account) {
+    NullableSimpleUser u = simpleUser(account);
+    return new SimpleUser(
+        u.name(),
+        u.email(),
+        u.login(),
+        u.id(),
+        u.nodeId(),
+        u.avatarUrl(),
+        u.gravatarId(),
+        u.url(),
+        u.htmlUrl(),
+        u.followersUrl(),
+        u.followingUrl(),
+        u.gistsUrl(),
+        u.starredUrl(),
+        u.subscriptionsUrl(),
+        u.organizationsUrl(),
+        u.reposUrl(),
+        u.eventsUrl(),
+        u.receivedEventsUrl(),
+        u.type(),
+        u.siteAdmin(),
+        u.starredAt(),
+        u.userViewType());
+  }
+
+  /** The same, for GitHub Enterprise Server's resources that embed a user (authorizations). */
+  public eu.vnagy.hubstitute.core.github.model.ghes.NullableSimpleUser ghesNullableSimpleUser(
+      Account account) {
+    SimpleUser u = ghesSimpleUser(account);
+    return new eu.vnagy.hubstitute.core.github.model.ghes.NullableSimpleUser(
+        u.name(),
+        u.email(),
+        u.login(),
+        u.id(),
+        u.nodeId(),
+        u.avatarUrl(),
+        u.gravatarId(),
+        u.url(),
+        u.htmlUrl(),
+        u.followersUrl(),
+        u.followingUrl(),
+        u.gistsUrl(),
+        u.starredUrl(),
+        u.subscriptionsUrl(),
+        u.organizationsUrl(),
+        u.reposUrl(),
+        u.eventsUrl(),
+        u.receivedEventsUrl(),
+        u.type(),
+        u.siteAdmin(),
+        u.starredAt(),
+        u.userViewType());
+  }
+
   /**
    * An opaque, stable ID derived from type and ID. This is GitHub's legacy node ID format
-   * (observed): Base64 of {@code "04:User" + id}.
+   * (observed): Base64 of {@code "04:User" + id}, or {@code "012:Organization" + id}.
    */
-  static String nodeId(Account account) {
+  public static String nodeId(Account account) {
     String typeName = account.getType().gitHubName();
     String raw = "%02d:%s%d".formatted(typeName.length(), typeName, account.getId());
     return Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
   }
 
   /** hubstitute serves no avatars yet (DESIGN.md §13); the URL is stable and well-formed. */
-  private java.net.URI avatarUrl(Account account) {
+  public URI avatarUrl(Account account) {
     return urls.apiUri("/_hubstitute/avatars/u/" + account.getId());
   }
 
   /** GitHub's timestamps: UTC, whole seconds. */
-  private static OffsetDateTime timestamp(Instant instant) {
+  public static OffsetDateTime timestamp(Instant instant) {
     return instant.truncatedTo(ChronoUnit.SECONDS).atOffset(ZoneOffset.UTC);
   }
 }

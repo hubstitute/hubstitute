@@ -3,8 +3,10 @@ package eu.vnagy.hubstitute.core.auth;
 import eu.vnagy.hubstitute.core.account.AccountProvisioning;
 import eu.vnagy.hubstitute.core.api.GitHubErrors;
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
+import eu.vnagy.hubstitute.core.token.Tokens;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -13,14 +15,17 @@ import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Authentication (DESIGN.md §5): stateless, from OIDC JWTs only, for now. Phase 2 adds hubstitute
- * tokens.
+ * Authentication (DESIGN.md §5): stateless, from OIDC JWTs or hubstitute tokens. A credential with
+ * one of GitHub's token prefixes ({@code gho_}, …) is a hubstitute token, anything else a JWT.
  *
  * <p>Endpoints decide themselves whether they need a caller, so that each can answer like GitHub
- * does. The only rule here: the {@code /_hubstitute} admin API needs a site admin, except health.
+ * does. The only rules here: the {@code /_hubstitute} admin API (except health) and GitHub
+ * Enterprise Server's {@code /admin} endpoints need a site admin.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
@@ -31,8 +36,20 @@ public class SecurityConfiguration {
       JwtDecoder jwtDecoder,
       HubstituteProperties properties,
       AccountProvisioning provisioning,
+      Tokens tokens,
       GitHubErrors errors) {
     GitHubAuthenticationErrors authenticationErrors = new GitHubAuthenticationErrors(errors);
+    JwtAuthenticationProvider jwtAuthentication = new JwtAuthenticationProvider(jwtDecoder);
+    jwtAuthentication.setJwtAuthenticationConverter(
+        new JwtAccountConverter(properties.auth(), provisioning));
+    HubstituteTokenAuthentication tokenAuthentication = new HubstituteTokenAuthentication(tokens);
+    AuthenticationManager authenticationManager =
+        authentication -> {
+          BearerTokenAuthenticationToken bearer = (BearerTokenAuthenticationToken) authentication;
+          return Tokens.looksLikeToken(bearer.getToken())
+              ? tokenAuthentication.authenticate(bearer)
+              : jwtAuthentication.authenticate(bearer);
+        };
     return http.csrf(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
@@ -43,7 +60,7 @@ public class SecurityConfiguration {
             authorize
                 .requestMatchers("/_hubstitute/health", "/_hubstitute/health/**")
                 .permitAll()
-                .requestMatchers("/_hubstitute/**")
+                .requestMatchers("/_hubstitute/**", "/admin/**")
                 .hasRole(AccountAuthenticationToken.ADMIN_ROLE)
                 .anyRequest()
                 .permitAll())
@@ -55,10 +72,7 @@ public class SecurityConfiguration {
                 .bearerTokenResolver(new GitHubBearerTokenResolver())
                 .authenticationEntryPoint(authenticationErrors)
                 .accessDeniedHandler(authenticationErrors)
-                .jwt(jwt ->
-                    jwt.decoder(jwtDecoder)
-                        .jwtAuthenticationConverter(
-                            new JwtAccountConverter(properties.auth(), provisioning))))
+                .authenticationManagerResolver(_ -> authenticationManager))
         .build();
   }
 

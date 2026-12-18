@@ -37,6 +37,9 @@
         <hubstitute.openapi.dir>${maven.multiModuleProjectDirectory}/openapi</hubstitute.openapi.dir>
         <hubstitute.openapi.spec>${hubstitute.openapi.dir}/github/api.github.com.2026-03-10.json</hubstitute.openapi.spec>
         <hubstitute.openapi.operations>${hubstitute.openapi.dir}/operations.txt</hubstitute.openapi.operations>
+        <!-- GitHub Enterprise Server's description, for the GHES-only admin and token endpoints -->
+        <hubstitute.openapi.ghes.spec>${hubstitute.openapi.dir}/github/ghes-3.23.2026-03-10.json</hubstitute.openapi.ghes.spec>
+        <hubstitute.openapi.ghes.operations>${hubstitute.openapi.dir}/operations-ghes.txt</hubstitute.openapi.ghes.operations>
 
         <ebean.version>19.6.0</ebean.version>
         <ebean-maven-plugin.version>19.8.0</ebean-maven-plugin.version>

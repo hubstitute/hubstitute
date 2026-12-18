@@ -7,3 +7,8 @@
 
 users/get-authenticated
 users/get-by-username
+orgs/get
+orgs/get-membership-for-user
+orgs/set-membership-for-user
+orgs/remove-membership-for-user
+orgs/check-membership-for-user

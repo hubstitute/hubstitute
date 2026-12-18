@@ -3,13 +3,15 @@ package eu.vnagy.hubstitute.core.account;
 import io.ebean.DuplicateKeyException;
 import jakarta.persistence.OptimisticLockException;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Just-in-time users (DESIGN.md §5): the first valid token of an (issuer, subject) pair creates the
- * user. Later tokens update the login, name, email and admin flag when they changed. A login change
- * works like a GitHub rename: the ID stays.
+ * user, or claims the user a site admin created with that login. Later tokens update the login,
+ * name, email and admin flag when they changed. A login change works like a GitHub rename: the ID
+ * stays.
  */
 @Service
 public class AccountProvisioning {
@@ -48,10 +50,9 @@ public class AccountProvisioning {
   }
 
   private Account provisionOnce(OidcIdentity identity) {
-    Account account =
-        accounts
-            .findByOidcIdentity(identity.issuer(), identity.subject())
-            .orElseGet(() -> newUser(identity));
+    Optional<Account> known = accounts.findByOidcIdentity(identity.issuer(), identity.subject());
+    Optional<Account> claimed = known.isPresent() ? Optional.empty() : unclaimedUser(identity);
+    Account account = known.or(() -> claimed).orElseGet(() -> newUser(identity));
 
     boolean isNew = account.getId() == null;
     if (isNew || !identity.login().equals(account.getLogin())) {
@@ -63,7 +64,7 @@ public class AccountProvisioning {
           });
     }
 
-    boolean changed = isNew;
+    boolean changed = isNew || claimed.isPresent();
     if (!identity.login().equals(account.getLogin())) {
       account.setLogin(identity.login());
       changed = true;
@@ -84,6 +85,17 @@ public class AccountProvisioning {
       accounts.save(account);
     }
     return account;
+  }
+
+  /** Two first logins racing for the same user: the loser's save fails on the version check. */
+  private Optional<Account> unclaimedUser(OidcIdentity identity) {
+    return accounts
+        .findByLogin(identity.login())
+        .filter(Account::isUnclaimedUser)
+        .map(account -> {
+          account.setOidcIdentity(identity.issuer(), identity.subject());
+          return account;
+        });
   }
 
   private static Account newUser(OidcIdentity identity) {

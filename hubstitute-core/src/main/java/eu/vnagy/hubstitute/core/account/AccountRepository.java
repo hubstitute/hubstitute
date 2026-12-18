@@ -26,6 +26,21 @@ public class AccountRepository {
         .findOneOrEmpty();
   }
 
+  /** An organisation by login, case-insensitively. Users aren't organisations. */
+  public Optional<Account> findOrganization(String login) {
+    return findByLogin(login).filter(Account::isOrganization);
+  }
+
+  /** A user by login, case-insensitively. Organisations aren't users. */
+  public Optional<Account> findUser(String login) {
+    return findByLogin(login).filter(account -> !account.isOrganization());
+  }
+
+  /** Case-insensitive. Email addresses aren't unique in the schema, so this takes any match. */
+  public boolean existsWithEmail(String email) {
+    return database.find(Account.class).where().ieq("email", email).exists();
+  }
+
   public Optional<Account> findByOidcIdentity(String issuer, String subject) {
     return database
         .find(Account.class)

@@ -16,4 +16,27 @@ public final class GitHubErrorAssertions {
     assertThat(body.get("documentation_url").asString()).isEqualTo("https://docs.github.com/rest");
     assertThat(body.get("status").asString()).isEqualTo(String.valueOf(status));
   }
+
+  /**
+   * GitHub's {@code 422 Validation Failed}, with exactly one error. Its description's {@code
+   * validation-error} has no {@code status}.
+   */
+  public static void assertValidationFailed(
+      Api.Response response, String resource, String field, String code) {
+    assertThat(response.status()).isEqualTo(422);
+    JsonNode body = response.json();
+    assertThat(body.get("message").asString()).isEqualTo("Validation Failed");
+    assertThat(body.get("documentation_url").asString()).isEqualTo("https://docs.github.com/rest");
+    assertThat(body.has("status")).isFalse();
+    JsonNode errors = body.get("errors");
+    assertThat(errors).hasSize(1);
+    JsonNode error = errors.get(0);
+    if (resource == null) {
+      assertThat(error.has("resource")).isFalse();
+    } else {
+      assertThat(error.get("resource").asString()).isEqualTo(resource);
+    }
+    assertThat(error.get("field").asString()).isEqualTo(field);
+    assertThat(error.get("code").asString()).isEqualTo(code);
+  }
 }

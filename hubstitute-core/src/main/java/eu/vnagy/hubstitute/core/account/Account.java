@@ -12,6 +12,7 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * A GitHub account: a user (phase 1) or an organisation (phase 2).
@@ -19,7 +20,9 @@ import java.util.Locale;
  * <p>Logins are unique case-insensitively, as on GitHub. {@code loginKey} holds the lower-cased
  * login, so that uniqueness and lookups don't depend on database-specific collations.
  *
- * <p>Users created from an OIDC token are keyed by issuer and subject (DESIGN.md §5).
+ * <p>Users created from an OIDC token are keyed by issuer and subject (DESIGN.md §5). Users that a
+ * site admin created ({@code POST /admin/users}) have no OIDC identity until they first log in.
+ * Organisations never have one.
  */
 @Entity
 @Table(
@@ -29,6 +32,15 @@ public class Account {
 
   /** GitHub's limit for logins. */
   public static final int MAX_LOGIN_LENGTH = 39;
+
+  /**
+   * GitHub's rules for logins: letters, digits and single hyphens, not at the start or end, at most
+   * 39 characters. Since a login can't start with an underscore, {@code /_hubstitute} never clashes
+   * with a login.
+   */
+  private static final Pattern LOGIN =
+      Pattern.compile(
+          "[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,%d}".formatted(MAX_LOGIN_LENGTH - 1));
 
   /**
    * Numeric, because GitHub's API exposes account IDs as integers. Tables whose IDs the API doesn't
@@ -79,6 +91,10 @@ public class Account {
     return login.toLowerCase(Locale.ROOT);
   }
 
+  public static boolean isValidLogin(String login) {
+    return login != null && LOGIN.matcher(login).matches();
+  }
+
   public Long getId() {
     return id;
   }
@@ -123,6 +139,15 @@ public class Account {
   public void setOidcIdentity(String issuer, String subject) {
     this.oidcIssuer = issuer;
     this.oidcSubject = subject;
+  }
+
+  /** A user no OIDC identity has logged in as yet: one a site admin created. */
+  public boolean isUnclaimedUser() {
+    return type == AccountType.USER && oidcIssuer == null;
+  }
+
+  public boolean isOrganization() {
+    return type == AccountType.ORGANIZATION;
   }
 
   public Instant getCreatedAt() {

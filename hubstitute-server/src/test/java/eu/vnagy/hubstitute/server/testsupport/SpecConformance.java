@@ -23,10 +23,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Checks responses against the trimmed GitHub description that {@code hubstitute-core} ships on its
- * classpath (DESIGN.md §4), and records which operations were exercised.
+ * Checks responses against the trimmed GitHub descriptions that {@code hubstitute-core} ships on
+ * its classpath (DESIGN.md §4), and records which operations were exercised. Each operation is
+ * checked against the description it comes from: api.github.com's, or GitHub Enterprise Server's
+ * for the GHES-only ones.
  *
  * <p>Responses to paths the description doesn't know (health, unknown paths) aren't checked.
  * Neither are statuses an operation doesn't document, e.g. a {@code 400} for an unsupported API
@@ -34,7 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class SpecConformance {
 
-  public static final String TRIMMED_SPEC = "hubstitute/openapi/api.github.com.json";
+  public static final List<String> TRIMMED_SPECS =
+      List.of("hubstitute/openapi/api.github.com.json", "hubstitute/openapi/ghes.json");
 
   /** Where exercised operations go, for {@code OperationCoverageIT}. Set by the build. */
   public static final String EXERCISED_FILE_PROPERTY = "hubstitute.exercised-operations";
@@ -42,22 +46,23 @@ public final class SpecConformance {
   private static final Set<String> HTTP_METHODS =
       Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");
 
-  private static final String SPEC = readSpec();
-  private static final List<Operation> OPERATIONS = operations(SPEC);
-  private static final OpenApiInteractionValidator VALIDATOR =
-      OpenApiInteractionValidator.createForInlineApiSpecification(SPEC)
-          .withLevelResolver(
-              LevelResolver.create()
-                  .withLevel("validation.response.status.unknown", ValidationReport.Level.IGNORE)
-                  .build())
-          .build();
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final List<Operation> OPERATIONS =
+      TRIMMED_SPECS.stream().flatMap(name -> operations(readSpec(name)).stream()).toList();
 
   private static final List<String> VIOLATIONS = new ArrayList<>();
   private static final Set<String> EXERCISED = ConcurrentHashMap.newKeySet();
   private static final Path EXERCISED_FILE = exercisedFile();
 
-  /** A path template of the description, as a regular expression. */
-  public record Operation(String operationId, String method, String template, Pattern pattern) {}
+  /**
+   * A path template of a description, as a regular expression, and that description's validator.
+   */
+  public record Operation(
+      String operationId,
+      String method,
+      String template,
+      Pattern pattern,
+      OpenApiInteractionValidator validator) {}
 
   private SpecConformance() {}
 
@@ -78,8 +83,10 @@ public final class SpecConformance {
     }
     headers.forEach(response::withHeader);
     ValidationReport report =
-        VALIDATOR.validateResponse(
-            path, Request.Method.valueOf(method.toUpperCase()), response.build());
+        operation
+            .get()
+            .validator()
+            .validateResponse(path, Request.Method.valueOf(method.toUpperCase()), response.build());
     if (report.hasErrors()) {
       synchronized (VIOLATIONS) {
         VIOLATIONS.add(
@@ -151,11 +158,10 @@ public final class SpecConformance {
     }
   }
 
-  private static String readSpec() {
-    try (InputStream in =
-        SpecConformance.class.getClassLoader().getResourceAsStream(TRIMMED_SPEC)) {
+  private static String readSpec(String name) {
+    try (InputStream in = SpecConformance.class.getClassLoader().getResourceAsStream(name)) {
       if (in == null) {
-        throw new IllegalStateException(TRIMMED_SPEC + " is not on the classpath");
+        throw new IllegalStateException(name + " is not on the classpath");
       }
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     } catch (IOException e) {
@@ -163,8 +169,21 @@ public final class SpecConformance {
     }
   }
 
+  /**
+   * GitHub Enterprise Server's description serves its paths under {@code /api/v3}; hubstitute
+   * serves every path at the root (DESIGN.md §14), so the validator gets a server at the root.
+   */
   private static List<Operation> operations(String spec) {
-    JsonNode paths = JsonMapper.builder().build().readTree(spec).path("paths");
+    ObjectNode root = (ObjectNode) JSON.readTree(spec);
+    root.putArray("servers").addObject().put("url", "http://localhost");
+    OpenApiInteractionValidator validator =
+        OpenApiInteractionValidator.createForInlineApiSpecification(root.toString())
+            .withLevelResolver(
+                LevelResolver.create()
+                    .withLevel("validation.response.status.unknown", ValidationReport.Level.IGNORE)
+                    .build())
+            .build();
+    JsonNode paths = root.path("paths");
     List<Operation> operations = new ArrayList<>();
     for (Map.Entry<String, JsonNode> path : paths.properties()) {
       String regex = Pattern.quote(path.getKey()).replaceAll("\\{[^}/]+}", "\\\\E[^/]+\\\\Q");
@@ -175,7 +194,8 @@ public final class SpecConformance {
                   method.getValue().path("operationId").asString(),
                   method.getKey(),
                   path.getKey(),
-                  Pattern.compile(regex)));
+                  Pattern.compile(regex),
+                  validator));
         }
       }
     }
