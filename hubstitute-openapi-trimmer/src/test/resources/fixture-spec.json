@@ -1,0 +1,114 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "trimmer fixture", "version": "1" },
+  "tags": [
+    { "name": "pets" },
+    { "name": "owners" },
+    { "name": "unused" }
+  ],
+  "paths": {
+    "/pets/{pet_id}": {
+      "summary": "A single pet",
+      "parameters": [ { "$ref": "#/components/parameters/pet-id" } ],
+      "get": {
+        "operationId": "pets/get",
+        "tags": ["pets"],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/cat" },
+                    { "$ref": "#/components/schemas/dog" }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "cat": "#/components/schemas/cat",
+                      "dog": "#/components/schemas/dog",
+                      "bird": "#/components/schemas/bird"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/not~1found" }
+        }
+      },
+      "delete": {
+        "operationId": "pets/delete",
+        "tags": ["pets"],
+        "responses": { "204": { "description": "gone" } }
+      }
+    },
+    "/owners": {
+      "get": {
+        "operationId": "owners/list",
+        "tags": ["owners"],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/owner" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/broken": {
+      "get": {
+        "operationId": "broken/missing-component",
+        "responses": { "200": { "$ref": "#/components/responses/does-not-exist" } }
+      },
+      "put": {
+        "operationId": "broken/external-ref",
+        "responses": { "200": { "$ref": "other-file.json#/components/responses/ok" } }
+      },
+      "post": {
+        "operationId": "broken/deep-ref",
+        "responses": { "200": { "$ref": "#/components/schemas/cat/properties/name" } }
+      }
+    }
+  },
+  "x-webhooks": {
+    "pet-adopted": { "post": { "responses": { "200": { "description": "ok" } } } }
+  },
+  "components": {
+    "schemas": {
+      "owner": {
+        "type": "object",
+        "properties": { "pets": { "type": "array", "items": { "$ref": "#/components/schemas/cat" } } }
+      },
+      "cat": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string" },
+          "name": { "type": "string" },
+          "toy": { "$ref": "#/components/schemas/toy" }
+        }
+      },
+      "toy": { "type": "object", "properties": { "name": { "type": "string" } } },
+      "dog": { "type": "object", "properties": { "kind": { "type": "string" } } },
+      "bird": { "type": "object", "properties": { "kind": { "type": "string" } } },
+      "error": { "type": "object", "properties": { "message": { "type": "string" } } }
+    },
+    "parameters": {
+      "pet-id": { "name": "pet_id", "in": "path", "required": true, "schema": { "type": "integer" } },
+      "unused-parameter": { "name": "x", "in": "query", "schema": { "type": "string" } }
+    },
+    "responses": {
+      "not/found": {
+        "description": "not found",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/error" } } }
+      }
+    },
+    "examples": {
+      "unused-example": { "value": {} }
+    }
+  }
+}

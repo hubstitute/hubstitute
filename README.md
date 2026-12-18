@@ -4,7 +4,8 @@ A clean-room, self-hostable emulator of the GitHub REST API. It keeps real state
 organisations, repositories with real git storage, issues, pull requests, workflow runs) and
 survives restarts. Point a GitHub client at it, and test or develop without github.com.
 
-> **Status:** design phase. Nothing is implemented yet. See [DESIGN.md](DESIGN.md) for the
+> **Status:** early development. Only the skeleton (phase 0) exists: the build, a health
+> endpoint and a Docker image. No GitHub endpoint works yet. See [DESIGN.md](DESIGN.md) for the
 > design and the implementation phases.
 
 ## Why
@@ -29,6 +30,21 @@ survives restarts. Point a GitHub client at it, and test or develop without gith
 - Two workflow executors: a mock executor whose outcomes tests control, and an act-based executor
   that really runs workflows.
 - A Docker image. Later, a JUnit 5 extension.
+
+## Building
+
+You need Java 27, Maven 3.9 and a container runtime for Testcontainers (Docker, or Podman with
+`DOCKER_HOST` pointing at its socket).
+
+```bash
+mvn verify                       # build, all tests, formatting check, coverage gate
+mvn spotless:apply               # fix formatting
+docker build -t hubstitute hubstitute-server   # after mvn package
+docker run -p 8080:8080 hubstitute
+curl localhost:8080/_hubstitute/health
+```
+
+The coverage report ends up in `hubstitute-coverage/target/site/jacoco/`.
 
 ## Compatibility and clean-room policy
 

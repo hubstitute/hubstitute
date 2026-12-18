@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: hubstitute
+  threads:
+    virtual:
+      enabled: true
+  main:
+    banner-mode: off
+
+management:
+  endpoints:
+    web:
+      # GitHub logins can't start with an underscore, so /_hubstitute never clashes with a
+      # GitHub path such as /{owner}/{repo}.git. See DESIGN.md §9.
+      base-path: /_hubstitute
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

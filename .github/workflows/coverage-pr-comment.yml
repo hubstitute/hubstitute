@@ -1,0 +1,65 @@
+# Posts the coverage report of a successful CI build as a pull request comment. It runs in a
+# separate workflow because builds of pull requests from forks get a read-only token.
+name: Post Coverage Report to PR
+on:
+  workflow_run:
+    workflows: ["CI Build"]
+    branches-ignore:
+      - 'main'
+    types:
+      - completed
+
+permissions:
+  pull-requests: write
+  contents: read
+
+jobs:
+  # See https://github.com/orgs/community/discussions/25220#discussioncomment-11285971
+  pr-context:
+    name: 'Acquire PR Context'
+    runs-on: ubuntu-latest
+    outputs:
+      PR_HEADSHA: ${{ steps.set-pr-context.outputs.head-sha }}
+      PR_NUMBER: ${{ steps.set-pr-context.outputs.number }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' }}
+    steps:
+      - name: 'Get PR context'
+        id: set-pr-context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TARGET_REPO: ${{ github.repository }}
+          PR_BRANCH: |-
+            ${{
+              (github.event.workflow_run.head_repository.owner.login != github.event.workflow_run.repository.owner.login)
+                && format('{0}:{1}', github.event.workflow_run.head_repository.owner.login, github.event.workflow_run.head_branch)
+                || github.event.workflow_run.head_branch
+            }}
+        run: |
+          gh pr view --repo "${PR_TARGET_REPO}" "${PR_BRANCH}" \
+            --json 'number,headRefOid' \
+            --jq '"number=\(.number)\nhead-sha=\(.headRefOid)"' \
+            >> $GITHUB_OUTPUT
+
+  comment:
+    name: Comment JaCoCo report on the PR
+    runs-on: ubuntu-latest
+    needs: [pr-context]
+    steps:
+      - name: Download artifact
+        id: download-artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: jacoco-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ github.workspace }}/jacoco
+      - name: Add JaCoCo coverage to PR
+        uses: vilmosnagy/jacoco-report@1.8.0
+        with:
+          paths: |
+            ${{ steps.download-artifact.outputs.download-path }}/jacoco.xml
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: Code Coverage
+          update-comment: true
+          pr-number: ${{ needs.pr-context.outputs.PR_NUMBER }}
+          head-sha: ${{ needs.pr-context.outputs.PR_HEADSHA }}

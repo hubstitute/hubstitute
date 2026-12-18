@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>eu.vnagy.hubstitute</groupId>
+    <artifactId>hubstitute-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>hubstitute</name>
+    <description>A clean-room GitHub REST API emulator</description>
+
+    <modules>
+        <module>hubstitute-openapi-trimmer</module>
+        <module>hubstitute-core</module>
+        <module>hubstitute-executor-mock</module>
+        <module>hubstitute-executor-act</module>
+        <module>hubstitute-server</module>
+        <module>hubstitute-coverage</module>
+    </modules>
+
+    <properties>
+        <java.version>27</java.version>
+        <maven.compiler.release>${java.version}</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- The pinned GitHub OpenAPI description, see openapi/README.md -->
+        <hubstitute.openapi.dir>${maven.multiModuleProjectDirectory}/openapi</hubstitute.openapi.dir>
+        <hubstitute.openapi.spec>${hubstitute.openapi.dir}/github/api.github.com.2026-03-10.json</hubstitute.openapi.spec>
+        <hubstitute.openapi.operations>${hubstitute.openapi.dir}/operations.txt</hubstitute.openapi.operations>
+
+        <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
+        <google-java-format.version>2.0.0</google-java-format.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <openapi-generator.version>7.28.0</openapi-generator.version>
+        <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
+        <!-- Newer than Spring Boot's managed version, which predates Java 27 -->
+        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>eu.vnagy.hubstitute</groupId>
+                <artifactId>hubstitute-openapi-trimmer</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.vnagy.hubstitute</groupId>
+                <artifactId>hubstitute-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.vnagy.hubstitute</groupId>
+                <artifactId>hubstitute-executor-mock</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.vnagy.hubstitute</groupId>
+                <artifactId>hubstitute-executor-act</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.vnagy.hubstitute</groupId>
+                <artifactId>hubstitute-server</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>${exec-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.openapitools</groupId>
+                    <artifactId>openapi-generator-maven-plugin</artifactId>
+                    <version>${openapi-generator.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <!-- @{argLine} is set by jacoco:prepare-agent -->
+                        <argLine>@{argLine}</argLine>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[${java.version},)</version>
+                                </requireJavaVersion>
+                                <requireMavenVersion>
+                                    <version>[3.9,)</version>
+                                </requireMavenVersion>
+                                <!-- No mocks at all: tests talk to the real application. See CLAUDE.md. -->
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.mockito</exclude>
+                                        <exclude>org.easymock</exclude>
+                                        <exclude>org.jmock</exclude>
+                                        <exclude>org.powermock</exclude>
+                                        <exclude>io.mockk</exclude>
+                                        <exclude>org.wiremock</exclude>
+                                        <exclude>com.github.tomakehurst</exclude>
+                                        <exclude>org.mock-server</exclude>
+                                        <exclude>com.squareup.okhttp3:mockwebserver</exclude>
+                                        <exclude>com.squareup.okhttp3:mockwebserver3</exclude>
+                                    </excludes>
+                                    <message>Mocking libraries are banned: write an integration test against the real application instead.</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <!-- Every module records target/jacoco.exec. hubstitute-coverage aggregates
+                         them into one report and enforces the coverage gate. -->
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>${spotless-maven-plugin.version}</version>
+                <configuration>
+                    <java>
+                        <includes>
+                            <include>src/main/java/**/*.java</include>
+                            <include>src/test/java/**/*.java</include>
+                        </includes>
+                        <googleJavaFormat>
+                            <version>${google-java-format.version}</version>
+                        </googleJavaFormat>
+                        <removeUnusedImports/>
+                    </java>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>check-formatting</id>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

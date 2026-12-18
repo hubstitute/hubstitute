@@ -1,0 +1,48 @@
+name: CI Build
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup Java 27
+        uses: actions/setup-java@v5
+        with:
+          java-version: 27
+          distribution: 'temurin'
+          cache: 'maven'
+      # Formatting, enforcer rules, tests (including the Docker image test, which uses the
+      # runner's Docker daemon) and the coverage gate all run as part of `verify`.
+      - name: Build
+        run: mvn --batch-mode --update-snapshots verify
+      - name: Upload JaCoCo coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-report
+          path: ${{ github.workspace }}/hubstitute-coverage/target/site/jacoco/
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Check if JaCoCo CSV exists
+        id: check-jacoco
+        if: always()
+        run: |
+          if [ -f "hubstitute-coverage/target/site/jacoco/jacoco.csv" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+      - name: Add JaCoCo coverage to the job summary
+        if: always() && steps.check-jacoco.outputs.exists == 'true'
+        uses: jjmrocha/jacoco-summary@v1.1.1
+        with:
+          jacoco-csv-file: hubstitute-coverage/target/site/jacoco/jacoco.csv

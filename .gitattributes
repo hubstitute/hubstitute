@@ -1,0 +1,2 @@
+# Vendored, generated upstream: keep it out of diffs and language statistics.
+openapi/github/*.json -diff linguist-vendored

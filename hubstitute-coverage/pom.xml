@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>eu.vnagy.hubstitute</groupId>
+        <artifactId>hubstitute-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>hubstitute-coverage</artifactId>
+    <packaging>pom</packaging>
+    <name>hubstitute-coverage</name>
+    <description>
+        Build only: aggregates the JaCoCo data of every module into one report and enforces the
+        coverage gate. Most code is tested from another module (the integration suite lives in
+        hubstitute-server), so per-module checks wouldn't work.
+    </description>
+
+    <properties>
+        <!-- The gate (DESIGN.md §10) -->
+        <coverage.minimum.line>0.95</coverage.minimum.line>
+        <coverage.minimum.branch>0.90</coverage.minimum.branch>
+        <root.dir>${project.basedir}/..</root.dir>
+    </properties>
+
+    <!-- Only here so that this module builds last. -->
+    <dependencies>
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-openapi-trimmer</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-executor-mock</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-executor-act</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-server</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- jacoco-maven-plugin has no multi-module check, so the Ant task does both the
+                 report and the gate. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>coverage-report-and-gate</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target xmlns:jacoco="antlib:org.jacoco.ant">
+                                <taskdef uri="antlib:org.jacoco.ant" resource="org/jacoco/ant/antlib.xml"
+                                         classpathref="maven.plugin.classpath"/>
+                                <jacoco:report>
+                                    <executiondata>
+                                        <fileset dir="${root.dir}" includes="*/target/jacoco.exec"/>
+                                    </executiondata>
+                                    <structure name="hubstitute">
+                                        <classfiles>
+                                            <fileset dir="${root.dir}">
+                                                <include name="*/target/classes/**/*.class"/>
+                                                <!-- Generated from the OpenAPI description -->
+                                                <exclude name="hubstitute-core/target/classes/eu/vnagy/hubstitute/core/github/model/**"/>
+                                                <!-- Only main(), which the Docker image test runs out of process -->
+                                                <exclude name="hubstitute-server/target/classes/eu/vnagy/hubstitute/server/HubstituteApplication.class"/>
+                                            </fileset>
+                                        </classfiles>
+                                        <sourcefiles encoding="UTF-8">
+                                            <dirset dir="${root.dir}" includes="*/src/main/java"/>
+                                        </sourcefiles>
+                                    </structure>
+                                    <html destdir="${project.build.directory}/site/jacoco"/>
+                                    <xml destfile="${project.build.directory}/site/jacoco/jacoco.xml"/>
+                                    <csv destfile="${project.build.directory}/site/jacoco/jacoco.csv"/>
+                                    <check failonviolation="true">
+                                        <rule element="BUNDLE">
+                                            <limit counter="LINE" value="COVEREDRATIO" minimum="${coverage.minimum.line}"/>
+                                            <limit counter="BRANCH" value="COVEREDRATIO" minimum="${coverage.minimum.branch}"/>
+                                        </rule>
+                                    </check>
+                                </jacoco:report>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>org.jacoco.ant</artifactId>
+                        <version>${jacoco.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+        </plugins>
+    </build>
+</project>

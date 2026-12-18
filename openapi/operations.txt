@@ -1,0 +1,8 @@
+# The GitHub REST API operations hubstitute implements, one operationId per line.
+#
+# Only these operations, and the components they reference, are kept from the vendored
+# description (see README.md in this directory). DTOs are generated from the result, and the test
+# suite validates responses against it. Adding an operation means: add its operationId here,
+# implement it, and test it. See DESIGN.md §4.
+
+users/get-authenticated

@@ -1,6 +1,6 @@
 # hubstitute: Design Document
 
-Status: **initial design, nothing implemented yet.** This document records the decisions taken
+Status: **phase 0 (skeleton and build) implemented, nothing else yet.** This document records the decisions taken
 so far, the reasoning behind them, the open questions, and the implementation phases.
 
 ## 1. What hubstitute is
@@ -78,12 +78,17 @@ hubstitute-core            REST API, domain model, persistence, JGit storage, au
                            Executor SPI, admin API (/_hubstitute)
 hubstitute-executor-mock   Executor whose run outcomes the test controls via the admin API
 hubstitute-executor-act    Executor that really runs workflows with nektos/act
-hubstitute-server          Runnable Spring Boot application and Docker image
+hubstitute-server          Runnable Spring Boot application and Docker image. Also holds the
+                           integration test suite (see §10)
 hubstitute-junit           (later) JUnit 5 extension: launcher + typed admin API client
+
+Build-only modules, never shipped:
+hubstitute-openapi-trimmer Trims the vendored OpenAPI description before code generation (§4)
+hubstitute-coverage        Aggregates JaCoCo data of all modules; enforces the coverage gate (§10)
 ```
 
 Everything is one Maven multi-module build, on Java 27 (always the latest Java release) and
-Spring Boot.
+Spring Boot. The root POM's parent is `spring-boot-starter-parent`. Group ID: `eu.vnagy.hubstitute`.
 
 ```
  GitHub client (hub4j, Octokit, gh, git)        test / operator
@@ -120,6 +125,19 @@ and JDBC calls underneath, and virtual threads make that cheap.
   operations hubstitute implements: a checked-in list of `operationId`s drives a trimming step
   before code generation. The full spec is about 15 MB and has around 850 paths. Generating all
   of it is pointless.
+  - The vendored file is `openapi/github/api.github.com.<version>.json` (the date-versioned
+    description of the latest API version), pinned to a commit. `openapi/README.md` records the
+    commit and how to update it.
+  - The list is `openapi/operations.txt`. Listing an operation that doesn't exist fails the build.
+  - `hubstitute-openapi-trimmer` keeps the listed operations and every component they reference,
+    transitively (including discriminator mappings), and drops webhooks and unused tags. The
+    result is on `hubstitute-core`'s classpath as `hubstitute/openapi/api.github.com.json`, for
+    response validation.
+  - openapi-generator's `spring` generator produces models only (no API interfaces), as Java
+    records, with Jackson 3, into `eu.vnagy.hubstitute.core.github.model`. A `oneOf` response
+    becomes an interface that the member records implement. Records were chosen over
+    mutable classes for immutability, at the price of long canonical constructors (a GitHub user
+    has around 40 properties). Generated code isn't checked in, and it's excluded from coverage.
 - **Response validation in tests.** In the test suite, every response hubstitute returns is
   validated against the spec's schema for that operation and status code. A schema violation
   fails the test.
@@ -357,6 +375,11 @@ endpoints from §5.
 Test control goes through HTTP rather than Java objects, so it works identically whether
 hubstitute runs in a container, in Kubernetes or, later, in-process.
 
+The Spring Boot Actuator base path is also `/_hubstitute`, so management endpoints can't clash
+with GitHub paths such as `/{owner}/{repo}.git` (GitHub logins can't start with `_`). Only health
+is exposed: `/_hubstitute/health`, plus `/liveness` and `/readiness` for Kubernetes probes. Unlike
+the rest of the admin API, health stays anonymous.
+
 ## 10. Testing strategy
 
 Same philosophy as the rest of the code: **integration tests, almost 100 % coverage, almost no
@@ -371,16 +394,28 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
 - **Spec validation** of every response, plus the operation-coverage check (§4).
 - **Banned dependencies:** Mockito, WireMock and similar are banned through the Maven Enforcer
   plugin.
-- **Coverage:** JaCoCo, with a high minimum enforced in CI. A JaCoCo summary is posted on pull
-  requests.
-- **Executor tests:** executor-mock is covered by the core suite. executor-act has its own suite
+- **Where the suite lives:** in `hubstitute-server`, the module that has the whole application.
+  It can't live in `hubstitute-core`: putting an executor on core's test classpath would make a
+  dependency cycle. Tests that need the packaged jar or the Docker image are `*IT` classes, run by
+  Failsafe after `package`. All others run with Surefire.
+- **Coverage:** JaCoCo, with a high minimum enforced in the build (and so in CI): 95 % of lines
+  and 90 % of branches, over all modules together. The `jacoco-maven-plugin` can only check one
+  module's own tests, and most code here is tested from another module. So `hubstitute-coverage`
+  runs JaCoCo's Ant task, which aggregates every module's data, writes the report and enforces
+  the gate. Excluded: generated DTOs, and the application class (it only holds `main()`, which
+  the Docker image test runs out of process). A JaCoCo summary is posted on pull requests.
+- **Formatting:** Spotless with google-java-format, checked during `verify`. Run
+  `mvn spotless:apply` to fix.
+- **Executor tests:** executor-mock is covered by the main suite. executor-act has its own suite
   running tiny alpine-based workflows, so it stays fast and has no network dependency beyond
   pinned images.
 - **Contract tests against real github.com:** later (§13).
 
 ## 11. Packaging and deployment
 
-- **Docker image** (`hubstitute-server`): one image containing both executor jars. An environment
+- **Docker image** (`hubstitute-server/Dockerfile`): built from the jar that `mvn package`
+  produces, split into Spring Boot's layers, on `eclipse-temurin:27-jre`, running as a non-root
+  user. Planned: one image containing both executor jars. An environment
   variable picks which one the entrypoint puts on the classpath, so "exactly one" (§8) still holds
   (see §14 for the open question about this).
 - **Configuration:** Spring Boot properties and environment variables: database, data directory,
@@ -401,7 +436,7 @@ build, the coverage gate passing, and the "done when" items demonstrated by test
 - Maven multi-module layout (`core`, `executor-mock`, `executor-act`, `server`). The executors
   are empty for now.
 - Java 27, Spring Boot. A health endpoint.
-- Build tooling: formatting (proposal: Spotless with google-java-format), Maven Enforcer with the
+- Build tooling: formatting (Spotless with google-java-format), Maven Enforcer with the
   banned mocking libraries, JaCoCo with a coverage gate.
 - GitHub Actions CI: build, test, coverage report on pull requests.
 - Dockerfile for `hubstitute-server`.
@@ -412,6 +447,10 @@ build, the coverage gate passing, and the "done when" items demonstrated by test
 green, and code generation produces DTOs for the listed operation.
 
 **Review focus:** module boundaries, build conventions, CI.
+
+**Status:** done. The operation list holds `users/get-authenticated`, the first operation phase 1
+implements. Two build-only modules were added (`hubstitute-openapi-trimmer`,
+`hubstitute-coverage`, see §3), and the integration suite lives in `hubstitute-server` (§10).
 
 ### Phase 1: Persistence, auth and users
 
@@ -547,3 +586,7 @@ a seeded workflow end to end.
 - **Ebean and Spring transactions.** How Ebean's transactions integrate with Spring's. To be
   settled in phase 1.
 - **Request journal.** In or out (§9)?
+- **Discriminators GitHub's spec gets wrong.** `GET /user` answers `oneOf` private or public user,
+  discriminated by `user_view_type`, but neither schema marks that property as required.
+  openapi-generator warns, and generates a `@JsonTypeInfo` interface. Phase 1 decides whether we
+  serialise through that interface or the concrete classes.
