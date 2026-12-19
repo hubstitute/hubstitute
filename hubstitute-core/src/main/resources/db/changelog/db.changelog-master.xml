@@ -13,5 +13,6 @@
   <include file="changes/0002-org-membership-and-access-token.xml" relativeToChangelogFile="true"/>
   <include file="changes/0003-repository.xml" relativeToChangelogFile="true"/>
   <include file="changes/0004-issue.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0005-pull-request.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

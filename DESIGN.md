@@ -1,6 +1,6 @@
 # hubstitute: Design Document
 
-Status: **phases 0–5 implemented** (§12). This document records the decisions taken so far, the
+Status: **phases 0–6 implemented** (§12). This document records the decisions taken so far, the
 reasoning behind them, the open questions, and the implementation phases.
 
 ## 1. What hubstitute is
@@ -408,6 +408,53 @@ ends. It's scoped to the run's repository.
   organisation, `NONE` otherwise: there are no collaborators, and contributors aren't tracked.
 - Issues and comments are deleted with their repository (foreign keys with `ON DELETE CASCADE`).
 
+### Pull requests (v1)
+
+- **Every pull request is an issue**, as on GitHub: same number sequence, and the issue holds the
+  title, body, author, state, assignees and comments. A `pull_request` row holds the rest (head
+  and base branch, draft, merge facts). The Issues API lists pull requests too, with
+  `pull_request` links, `html_url`s under `/pull/`, and `open_issues_count` counting them, as
+  GitHub does. Closing or reopening through the Issues API closes or reopens the pull request;
+  pull requests have no `state_reason`.
+- **No forks**: head and base are branches of the same repository. `head` is `branch` or
+  `owner:branch` with the repository's owner; `head_repo`, if given, is the repository's own name.
+  Opening a pull request takes push access (`403 Must have push access to Repository.`, ours):
+  without forks, nobody else has a branch to propose. Its author and those with push access may
+  change it, merging takes push access. Archived repositories are read-only.
+- **Creating** needs both branches (`422` `invalid` `head`/`base` otherwise), commits in the head
+  that the base hasn't (`No commits between main and feature`), a common history, and no other
+  open pull request for the same branches (`A pull request already exists for owner:feature.`).
+  GitHub's messages, as `custom` errors. `issue` turns an open issue into the pull request (its
+  number, title, body and comments).
+- **Branches.** An open pull request shows where its branches point now, read from git (§6). When
+  it's closed or merged, the SHAs are recorded and shown from then on. A merged pull request can't
+  be reopened, nor one whose branches are gone, nor while another one is open for the same
+  branches. Deleting the head branch doesn't close the pull request (GitHub does), and pushing
+  the head into the base doesn't mark it merged: both need push events, which come later.
+- **Mergeability** is computed when the pull request is read, without a working tree: `mergeable`
+  (a merge without conflicts), `rebaseable` (every commit replays without conflicts), and
+  `mergeable_state` `clean`, `dirty`, `draft`, or `unknown` (with `mergeable: null`) for closed
+  pull requests and those with a branch gone. Checking writes the merged trees, but no commits or
+  refs, into the repository, like GitHub's test merge commits.
+- **Merging** by the methods the repository allows (`405 Merge commits are not allowed on this
+  repository.` and the like). `merge` makes a merge commit (always, even where the base could fast-
+  forward), `squash` one commit on the base, `rebase` replays the head's commits onto the base as
+  `git rebase` does (without merge commits and without commits whose changes the base has
+  already), keeping their authors. The caller commits; a squash commit is authored by the pull
+  request's author. Messages follow the repository's `merge_commit_*`/`squash_merge_commit_*`
+  settings unless `commit_title`/`commit_message` are given. `sha` must be the head
+  (`409 Head branch was modified. Review and try the merge again.`); conflicts, closed and merged
+  pull requests are `405 Pull Request is not mergeable`, drafts `405 Pull Request is still a
+  draft` (ours). The base branch moves by compare-and-swap; a concurrent change is a `409`. A merge
+  counts as a push. With `delete_branch_on_merge`, the head branch is deleted, unless it's the
+  default branch or an open pull request goes into it.
+- **Not modelled yet** (§13): reviews, review comments, requested reviewers, labels, milestones,
+  auto-merge, locking, the `diff`/`patch` media types, the commits and files lists of a pull
+  request. The vendored description has no `merge_commit_sha`, so it isn't served.
+- **Listing** filters on state, head (`owner:branch`) and base, sorts by creation, update,
+  comments (`popularity`) or `long-running` (open for a month, changed in the last month), with
+  GitHub's default directions.
+
 ## 6. Persistence
 
 - **Ebean** for the database model, with SQL that doesn't depend on a particular database.
@@ -770,6 +817,9 @@ read, edited and deleted, which `hub4j/github-api` needs for its comment objects
 **Done when:** a pull request created from a pushed branch can be merged through the API by each
 method, the merged result is visible over git, and conflicting pull requests report
 non-mergeable and refuse to merge.
+
+**Status:** done. The rules are in §5 ("Pull requests (v1)"). `PullRequestsClientTest` is the
+"done when".
 
 ### Phase 7: Actions core and executor-act
 

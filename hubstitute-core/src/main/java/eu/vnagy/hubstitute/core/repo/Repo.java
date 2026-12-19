@@ -122,9 +122,8 @@ public class Repo {
   private String mergeCommitMessage = "PR_TITLE";
 
   /**
-   * The number the last issue got. Issues (and, later, pull requests) share one sequence per
-   * repository; {@link RepoRepository#nextIssueNumber} counts it up without touching the
-   * repository's metadata.
+   * The number the last issue got. Issues and pull requests share one sequence per repository;
+   * {@link RepoRepository#nextIssueNumber} counts it up without touching the repository's metadata.
    */
   @Column(nullable = false)
   private int lastIssueNumber;

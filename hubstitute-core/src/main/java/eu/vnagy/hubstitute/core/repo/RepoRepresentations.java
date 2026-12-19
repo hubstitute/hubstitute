@@ -19,6 +19,8 @@ import eu.vnagy.hubstitute.core.github.model.FullRepository;
 import eu.vnagy.hubstitute.core.github.model.FullRepositoryPermissions;
 import eu.vnagy.hubstitute.core.github.model.NullableGitUser;
 import eu.vnagy.hubstitute.core.github.model.ProtectedBranchRequiredStatusCheck;
+import eu.vnagy.hubstitute.core.github.model.Repository;
+import eu.vnagy.hubstitute.core.github.model.RepositoryPermissions;
 import eu.vnagy.hubstitute.core.github.model.ShortBranch;
 import eu.vnagy.hubstitute.core.github.model.ShortBranchCommit;
 import eu.vnagy.hubstitute.core.github.model.Tag;
@@ -171,6 +173,130 @@ public class RepoRepresentations {
   }
 
   /** Where to clone from over smart HTTP (DESIGN.md §7). */
+  /**
+   * The repository as GitHub's {@code repository} schema has it (e.g. a pull request's {@code
+   * head.repo}): the same as {@link #full}, without what only the full representation has.
+   */
+  public Repository repository(Repos.Visible visible, String defaultBranch, boolean authenticated) {
+    FullRepository f = full(visible, defaultBranch, authenticated);
+    return new Repository(
+        f.id(),
+        f.nodeId(),
+        f.name(),
+        f.fullName(),
+        f.license(),
+        f.forks(),
+        f.permissions() == null
+            ? null
+            : new RepositoryPermissions(
+                f.permissions().admin(),
+                f.permissions().pull(),
+                f.permissions().triage(),
+                f.permissions().push(),
+                f.permissions().maintain()),
+        f.owner(),
+        f._private(),
+        f.htmlUrl(),
+        f.description(),
+        f.fork(),
+        f.url(),
+        f.archiveUrl(),
+        f.assigneesUrl(),
+        f.blobsUrl(),
+        f.branchesUrl(),
+        f.collaboratorsUrl(),
+        f.commentsUrl(),
+        f.commitsUrl(),
+        f.compareUrl(),
+        f.contentsUrl(),
+        f.contributorsUrl(),
+        f.deploymentsUrl(),
+        f.downloadsUrl(),
+        f.eventsUrl(),
+        f.forksUrl(),
+        f.gitCommitsUrl(),
+        f.gitRefsUrl(),
+        f.gitTagsUrl(),
+        f.gitUrl(),
+        f.issueCommentUrl(),
+        f.issueEventsUrl(),
+        f.issuesUrl(),
+        f.keysUrl(),
+        f.labelsUrl(),
+        f.languagesUrl(),
+        f.mergesUrl(),
+        f.milestonesUrl(),
+        f.notificationsUrl(),
+        f.pullsUrl(),
+        f.releasesUrl(),
+        f.sshUrl(),
+        f.stargazersUrl(),
+        f.statusesUrl(),
+        f.subscribersUrl(),
+        f.subscriptionUrl(),
+        f.tagsUrl(),
+        f.teamsUrl(),
+        f.treesUrl(),
+        f.cloneUrl(),
+        f.mirrorUrl(),
+        f.hooksUrl(),
+        f.svnUrl(),
+        f.homepage(),
+        f.language(),
+        f.forksCount(),
+        f.stargazersCount(),
+        f.watchersCount(),
+        f.size(),
+        f.defaultBranch(),
+        f.openIssuesCount(),
+        f.isTemplate(),
+        f.topics(),
+        f.hasIssues(),
+        f.hasProjects(),
+        f.hasWiki(),
+        f.hasPages(),
+        f.hasDiscussions(),
+        f.hasPullRequests(),
+        f.pullRequestCreationPolicy() == null
+            ? null
+            : Repository.PullRequestCreationPolicyEnum.fromValue(
+                f.pullRequestCreationPolicy().getValue()),
+        f.archived(),
+        f.disabled(),
+        f.visibility(),
+        f.pushedAt(),
+        f.createdAt(),
+        f.updatedAt(),
+        f.allowRebaseMerge(),
+        f.tempCloneToken(),
+        f.allowSquashMerge(),
+        f.allowAutoMerge(),
+        f.deleteBranchOnMerge(),
+        f.allowUpdateBranch(),
+        f.squashMergeCommitTitle() == null
+            ? null
+            : Repository.SquashMergeCommitTitleEnum.fromValue(
+                f.squashMergeCommitTitle().getValue()),
+        f.squashMergeCommitMessage() == null
+            ? null
+            : Repository.SquashMergeCommitMessageEnum.fromValue(
+                f.squashMergeCommitMessage().getValue()),
+        f.mergeCommitTitle() == null
+            ? null
+            : Repository.MergeCommitTitleEnum.fromValue(f.mergeCommitTitle().getValue()),
+        f.mergeCommitMessage() == null
+            ? null
+            : Repository.MergeCommitMessageEnum.fromValue(f.mergeCommitMessage().getValue()),
+        f.allowMergeCommit(),
+        f.allowForking(),
+        f.webCommitSignoffRequired(),
+        f.openIssues(),
+        f.watchers(),
+        null,
+        f.anonymousAccessEnabled(),
+        null);
+  }
+
   public String cloneUrl(Repo repo) {
     return urls.api("/" + repo.getFullName() + ".git");
   }

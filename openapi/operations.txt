@@ -45,3 +45,9 @@ issues/list-comments-for-repo
 issues/get-comment
 issues/update-comment
 issues/delete-comment
+pulls/list
+pulls/create
+pulls/get
+pulls/update
+pulls/merge
+pulls/check-if-merged

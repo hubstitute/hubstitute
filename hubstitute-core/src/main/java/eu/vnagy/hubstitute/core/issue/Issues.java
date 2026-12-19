@@ -6,6 +6,7 @@ import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.issue.IssueRepository.AssigneeFilter;
+import eu.vnagy.hubstitute.core.pull.PullRequests;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import eu.vnagy.hubstitute.core.repo.RepoPermission;
 import eu.vnagy.hubstitute.core.repo.RepoRepository;
@@ -45,13 +46,19 @@ public class Issues {
   private final RepoRepository repoRows;
   private final IssueRepository issues;
   private final AccountRepository accounts;
+  private final PullRequests pullRequests;
 
   public Issues(
-      Repos repos, RepoRepository repoRows, IssueRepository issues, AccountRepository accounts) {
+      Repos repos,
+      RepoRepository repoRows,
+      IssueRepository issues,
+      AccountRepository accounts,
+      PullRequests pullRequests) {
     this.repos = repos;
     this.repoRows = repoRows;
     this.issues = issues;
     this.accounts = accounts;
+    this.pullRequests = pullRequests;
   }
 
   /**
@@ -183,7 +190,13 @@ public class Issues {
       issue.setBody(req.body().value());
     }
     if (req.state() != null && req.state() != issue.getState()) {
-      issue.setState(req.state(), stateReason(req), account(caller), Instant.now());
+      if (issue.getPullRequest() != null) {
+        // A pull request has no state_reason.
+        pullRequests.changingState(issue.getPullRequest(), req.state());
+        issue.setState(req.state(), null, account(caller), Instant.now());
+      } else {
+        issue.setState(req.state(), stateReason(req), account(caller), Instant.now());
+      }
     }
     boolean assigneesChanged = false;
     if (triage) {

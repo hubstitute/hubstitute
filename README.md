@@ -4,11 +4,12 @@ A clean-room, self-hostable emulator of the GitHub REST API. It keeps real state
 organisations, repositories with real git storage, issues, pull requests, workflow runs) and
 survives restarts. Point a GitHub client at it, and test or develop without github.com.
 
-> **Status:** early development. Phase 5 is done: users come from an OIDC provider, site admins
+> **Status:** early development. Phase 6 is done: users come from an OIDC provider, site admins
 > create users, organisations and tokens over GitHub Enterprise Server's admin endpoints, and
 > GitHub clients work with those tokens for users, organisation memberships and repositories.
 > Repositories are real git repositories: clone and push over HTTP, or change them through the
-> Contents and Git Data APIs, and compare branches. Repositories have issues and issue comments.
+> Contents and Git Data APIs, and compare branches. Repositories have issues, issue comments and
+> pull requests, which merge by merge commit, squash or rebase.
 > See [DESIGN.md](DESIGN.md) for the design and the implementation phases.
 
 ## Why

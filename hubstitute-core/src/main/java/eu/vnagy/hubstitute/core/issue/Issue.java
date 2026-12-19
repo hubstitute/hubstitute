@@ -1,6 +1,7 @@
 package eu.vnagy.hubstitute.core.issue;
 
 import eu.vnagy.hubstitute.core.account.Account;
+import eu.vnagy.hubstitute.core.pull.PullRequest;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import io.ebean.annotation.WhenCreated;
 import io.ebean.annotation.WhenModified;
@@ -13,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
@@ -22,7 +24,7 @@ import java.util.List;
 
 /**
  * An issue of a repository. Its number is unique in the repository and comes from the repository's
- * sequence, which pull requests will share (as on GitHub).
+ * sequence. A pull request is an issue too (as on GitHub): its {@link PullRequest} holds the rest.
  *
  * <p>The comment count is kept here, so that issues can be sorted by it. Comments change it with
  * update queries ({@link IssueRepository#commentAdded}), so that a new comment never makes a
@@ -86,6 +88,10 @@ public class Issue {
 
   @Column(nullable = false)
   private int commentCount;
+
+  /** What this issue has as a pull request, if it is one. */
+  @OneToOne(mappedBy = "issue")
+  private PullRequest pullRequest;
 
   @WhenCreated private Instant createdAt;
 
@@ -162,6 +168,11 @@ public class Issue {
   public void setAssignees(List<Account> assignees) {
     this.assignees.clear();
     this.assignees.addAll(assignees);
+  }
+
+  /** The pull request this issue is, or {@code null} for a plain issue. */
+  public PullRequest getPullRequest() {
+    return pullRequest;
   }
 
   public int getCommentCount() {

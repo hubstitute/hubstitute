@@ -7,9 +7,11 @@ import eu.vnagy.hubstitute.core.account.UserRepresentations;
 import eu.vnagy.hubstitute.core.api.ApiUrls;
 import eu.vnagy.hubstitute.core.api.NodeIds;
 import eu.vnagy.hubstitute.core.github.model.AuthorAssociation;
+import eu.vnagy.hubstitute.core.github.model.IssuePullRequest;
 import eu.vnagy.hubstitute.core.github.model.IssuesUpdate200Response;
 import eu.vnagy.hubstitute.core.github.model.ReactionRollup;
 import eu.vnagy.hubstitute.core.org.MembershipRepository;
+import eu.vnagy.hubstitute.core.pull.PullRequest;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import java.net.URI;
 import java.util.Comparator;
@@ -63,19 +65,16 @@ public class IssueRepresentations {
         issue.getBody(),
         users.simpleUser(issue.getUser()),
         List.of(),
-        issue.getAssignees().stream()
-            .sorted(Comparator.comparing(Account::getLogin, String.CASE_INSENSITIVE_ORDER))
-            .map(users::nonNullSimpleUser)
-            .toList(),
+        assignees(issue),
         null,
         false,
         null,
         issue.getCommentCount(),
-        null,
+        pullRequest(issue),
         issue.getClosedAt() == null ? null : timestamp(issue.getClosedAt()),
         timestamp(issue.getCreatedAt()),
         timestamp(issue.getUpdatedAt()),
-        null,
+        issue.getPullRequest() == null ? null : issue.getPullRequest().isDraft(),
         issue.getClosedBy() == null ? null : users.simpleUser(issue.getClosedBy()),
         null,
         null,
@@ -164,11 +163,37 @@ public class IssueRepresentations {
         null);
   }
 
-  private URI htmlUrl(Issue issue) {
-    return urls.htmlUri("/" + issue.getRepository().getFullName() + "/issues/" + issue.getNumber());
+  /** The issue's assignees, sorted by login. */
+  public List<eu.vnagy.hubstitute.core.github.model.SimpleUser> assignees(Issue issue) {
+    return issue.getAssignees().stream()
+        .sorted(Comparator.comparing(Account::getLogin, String.CASE_INSENSITIVE_ORDER))
+        .map(users::nonNullSimpleUser)
+        .toList();
   }
 
-  private AuthorAssociation authorAssociation(Repo repo, Account author) {
+  /** A pull request's issue links to it. */
+  private IssuePullRequest pullRequest(Issue issue) {
+    PullRequest pr = issue.getPullRequest();
+    if (pr == null) {
+      return null;
+    }
+    String html = htmlUrl(issue).toString();
+    return new IssuePullRequest(
+        pr.getMergedAt() == null ? null : timestamp(pr.getMergedAt()),
+        URI.create(html + ".diff"),
+        URI.create(html),
+        URI.create(html + ".patch"),
+        urls.apiUri(
+            "/repos/" + issue.getRepository().getFullName() + "/pulls/" + issue.getNumber()));
+  }
+
+  /** {@code …/pull/{number}} for pull requests, as on GitHub, {@code …/issues/{number}} else. */
+  private URI htmlUrl(Issue issue) {
+    String kind = issue.getPullRequest() == null ? "/issues/" : "/pull/";
+    return urls.htmlUri("/" + issue.getRepository().getFullName() + kind + issue.getNumber());
+  }
+
+  public AuthorAssociation authorAssociation(Repo repo, Account author) {
     Account owner = repo.getOwner();
     if (owner.getId().equals(author.getId())) {
       return AuthorAssociation.OWNER;
@@ -179,7 +204,7 @@ public class IssueRepresentations {
     return AuthorAssociation.NONE;
   }
 
-  private ReactionRollup reactions(String self) {
+  public ReactionRollup reactions(String self) {
     return new ReactionRollup(urls.apiUri(self + "/reactions"), 0, 0, 0, 0, 0, 0, 0, 0, 0);
   }
 }
