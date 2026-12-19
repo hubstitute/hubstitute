@@ -27,6 +27,9 @@ public class Tokens {
 
   public static final String PREFIX = "gho_";
 
+  /** The prefix of workflow tokens, as GitHub's installation tokens have it. */
+  public static final String WORKFLOW_PREFIX = "ghs_";
+
   /** GitHub's token prefixes: anything with one is a GitHub-style token, never a JWT. */
   private static final Pattern GITHUB_TOKEN = Pattern.compile("^(gh[a-z]_|github_pat_).*");
 
@@ -73,6 +76,31 @@ public class Tokens {
     token.setDescription(description.note(), description.noteUrl(), description.fingerprint());
     tokens.save(token);
     return new CreatedToken(token, secret);
+  }
+
+  /**
+   * A workflow run's {@code GITHUB_TOKEN}: the actor's, for one repository only. It looks like
+   * GitHub's ({@code ghs_}).
+   */
+  @Transactional
+  public CreatedToken createWorkflowToken(Account actor, long repositoryId) {
+    String secret = WORKFLOW_PREFIX + randomString();
+    AccessToken token =
+        new AccessToken(
+            actor,
+            TokenKind.WORKFLOW,
+            hash(secret),
+            secret.substring(secret.length() - 8),
+            List.of());
+    token.setRepositoryId(repositoryId);
+    tokens.save(token);
+    return new CreatedToken(token, secret);
+  }
+
+  /** Revokes a token, if it still exists. */
+  @Transactional
+  public void delete(long id) {
+    tokens.delete(id);
   }
 
   @Transactional(readOnly = true)

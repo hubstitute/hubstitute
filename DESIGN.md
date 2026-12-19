@@ -1,6 +1,6 @@
 # hubstitute: Design Document
 
-Status: **phases 0–6 implemented** (§12). This document records the decisions taken so far, the
+Status: **phases 0–7 implemented** (§12). This document records the decisions taken so far, the
 reasoning behind them, the open questions, and the implementation phases.
 
 ## 1. What hubstitute is
@@ -335,8 +335,14 @@ GitHub-shaped endpoints too. Where hubstitute differs from GitHub Enterprise Ser
 
 ### Workflow tokens
 
-Each workflow run gets its own `GITHUB_TOKEN`, minted when the run starts and revoked when it
-ends. It's scoped to the run's repository.
+Each workflow run gets its own `GITHUB_TOKEN`, minted when the run is handed to the executor and
+revoked when it completes. It looks like GitHub's installation tokens (`ghs_`) and is a hubstitute
+token like the others, with two differences:
+
+- It acts as the run's actor (GitHub uses the `github-actions[bot]` identity; hubstitute has no
+  bots yet), so what a workflow creates is attributed to whoever dispatched it.
+- It's scoped to the run's repository: push (write) access there, whatever the actor's own
+  rights, and read access to public repositories. Nothing else, and never site-admin rights.
 
 ### Authorisation (v1)
 
@@ -600,6 +606,36 @@ The executor is found with `ServiceLoader`:
 Choosing an executor per workflow (e.g. mostly mock, with act for a few workflows) is a possible
 later extension. The SPI is designed so it can be added without changing executors.
 
+### Actions (v1)
+
+- **Workflows** are the `.yml` and `.yaml` files directly in `.github/workflows/` on the default
+  branch. Each gets a numeric ID when first seen (any Actions request discovers them). A workflow
+  whose file is gone stays, with state `deleted`, and keeps its ID if the file comes back. Its
+  name is the file's `name`, or its path when it has none or isn't valid YAML, as on GitHub.
+  hubstitute doesn't disable workflows.
+- **Dispatch** takes a branch, a tag or a full ref, and the workflow file as that ref has it
+  (`404` if it hasn't). The file must have a `workflow_dispatch` trigger; inputs must be declared
+  there (`Unexpected inputs provided`), required ones without a default must be given, and
+  defaults fill in the rest. As the vendored description documents, the answer is `200` with the
+  new run's ID and URLs.
+- **Runs** are numbered per workflow and have one attempt. The run's name and display title are
+  the workflow's name. `status` filters on a status or a conclusion; `created` takes GitHub's
+  date syntax (`>=`, `<`, `a..b`, a date standing for its whole UTC day). Runs have no check
+  suites (the run stands in for its own) and no pull requests, so `check_suite_id` finds
+  nothing and `exclude_pull_requests` changes nothing.
+- **Jobs and steps** come from the executor. hubstitute has no runners: jobs report runner `0`,
+  `hubstitute`. With one attempt, `filter=latest` and `filter=all` are the same.
+- **Logs** are plain text per job. `…/jobs/{id}/logs` answers `302` to
+  `/_hubstitute/logs/{id}/{token}`, which needs no credentials: the random per-job token in the
+  URL is the credential, like GitHub's signed log URLs.
+- **The state machine** follows the executor's reports, each in its own transaction. Reports for
+  completed or deleted runs are ignored, so a run never moves back. When a run completes, what's
+  still open in it gets the same conclusion.
+- **Cancellation:** a completed run can't be cancelled (`409`). A queued run that no executor has
+  completes `cancelled` right away. Otherwise the request goes to the executor, and the answer
+  is `202`. Once cancellation is requested, the run ends `cancelled`, and jobs or steps that fail
+  meanwhile count as `cancelled` (stopping them is what made them fail).
+
 ### hubstitute-executor-mock
 
 The test controls outcomes over the admin API (§9). It installs **rules**, matched on
@@ -621,16 +657,31 @@ away).
 Really runs workflows with nektos/act (MIT), for local environments and for anyone who wants
 GitHub-like execution:
 
-- act runs in a container. Job containers are started through the Docker socket.
-  A Kubernetes-native variant (e.g. a Job per run) can come later.
-- hubstitute writes the event payload and passes `GITHUB_TOKEN`, `GITHUB_SERVER_URL` and
-  `GITHUB_API_URL`, pointing at itself, so `actions/checkout` and API calls go to hubstitute.
-- **`uses:` actions are resolved from hubstitute's own git server**, using act's support for a
-  GitHub Enterprise-style instance. The exact act options get validated in that phase. Users seed
-  mirrors of the actions they trust, and *stand-in* repositories for actions that would reach the
-  outside world (cloud credentials, VPNs, notifications). Workflow files stay unchanged.
-- act's structured output is parsed into job and step transitions and logs.
-- Runner images are pinned and configurable.
+- act runs as a process next to hubstitute (the Docker image will ship the binary, §11). Job
+  containers are started through the container runtime's socket; act doesn't mount the socket
+  into them. A Kubernetes-native variant (e.g. a Job per run) can come later.
+- For each run, the executor clones the repository from hubstitute at the run's commit, on a
+  branch named as the run's, and starts act there. act copies that clone into the job for
+  `actions/checkout`, so the workflow sees exactly the run's commit.
+- hubstitute writes the event payload and passes `GITHUB_TOKEN` (as a secret, in a file),
+  `GITHUB_SERVER_URL`, `GITHUB_API_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` and
+  `GITHUB_RUN_NUMBER`, pointing at itself, so API calls go to hubstitute.
+- **`uses:` actions are resolved from hubstitute's own git server.** Every `owner/repo@ref` in
+  the workflow, and in the composite actions it uses, is cloned from hubstitute at that ref (with
+  the run's token, so public and the run's own repositories) and handed to act with
+  `--local-repository`. act's GitHub Enterprise mode was ruled out: it forces HTTPS and the
+  `/api/v3` layout. Users seed mirrors of the actions they trust, and *stand-in* repositories for
+  actions that would reach the outside world (cloud credentials, VPNs, notifications). Workflow
+  files stay unchanged. An action hubstitute doesn't have is left to act, which fetches it from
+  github.com.
+- act's `--json` output is parsed into job and step transitions and logs. Steps are numbered as
+  on GitHub: `Set up job` first, the workflow's steps, then `Complete job`. Unnamed steps get act's
+  names (GitHub would prefix them with `Run `). Composite actions' inner steps only go into the
+  log.
+- Cancelling sends act `SIGTERM`, upon which it stops and removes its containers.
+- Runner images are pinned and configurable: `hubstitute.executor.act.platforms` maps `runs-on`
+  labels to images. `binary`, `pull`, `network`, `docker-host` and `server-url` (where jobs reach
+  hubstitute, if not at its external URL) are set under the same prefix.
 
 ## 9. Admin API (`/_hubstitute`)
 
@@ -673,7 +724,7 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
   JSON looks like.
 - **Spec validation** of every response, plus the operation-coverage check (§4). A servlet
   filter in the test configuration validates each response against the trimmed spec; a JUnit
-  extension fails the test on a violation. Operations answered with a 2xx are recorded in
+  extension fails the test on a violation. Operations answered with a 2xx (or a 3xx) are recorded in
   `target/exercised-operations.txt`, and `OperationCoverageIT` (Failsafe, so it runs after the
   whole Surefire suite) checks that the list covers `openapi/operations.txt`. When running a
   subset of tests, pass `-DskipITs`.
@@ -693,14 +744,19 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
   `mvn spotless:apply` to fix.
 - **Executor tests:** executor-mock is covered by the main suite. executor-act has its own suite
   running tiny alpine-based workflows, so it stays fast and has no network dependency beyond
-  pinned images.
+  pinned images and the pinned act release (downloaded once, checked against its SHA-256). It's
+  a second Surefire execution in `hubstitute-server`: only it has executor-act on the classpath,
+  so the main suite runs without an executor (runs stay `queued`). Each execution records its
+  exercised operations in its own file, and `OperationCoverageIT` reads both. Redirects count
+  as exercised too: some operations only answer with one. The act tests skip themselves without
+  act on the classpath, and the queued-run tests with it, so `-Dtest=…` works for either.
 - **Contract tests against real github.com:** later (§13).
 
 ## 11. Packaging and deployment
 
 - **Docker image** (`hubstitute-server/Dockerfile`): built from the jar that `mvn package`
   produces, split into Spring Boot's layers, on `eclipse-temurin:27-jre`, running as a non-root
-  user. Planned: one image containing both executor jars. An environment
+  user. Planned: one image containing both executor jars and the act binary. An environment
   variable picks which one the entrypoint puts on the classpath, so "exactly one" (§8) still holds
   (see §14 for the open question about this).
 - **Configuration:** Spring Boot properties and environment variables: database, data directory,
@@ -826,7 +882,7 @@ non-mergeable and refuse to merge.
 - Workflow discovery, and workflow lookup by ID and file name.
 - `workflow_dispatch`, runs (with filters), jobs, logs, cancel. The run state machine.
 - The Executor SPI and ServiceLoader lookup (none / one / many).
-- executor-act: act in a container, event payload and environment, per-run `GITHUB_TOKEN`.
+- executor-act: act next to hubstitute, event payload and environment, per-run `GITHUB_TOKEN`.
 - Action resolution from hubstitute's git server, including stand-in actions.
 - Parsing act's output into job and step transitions and logs. Cancellation.
 
@@ -838,6 +894,11 @@ run at a step: they dispatch tiny workflows and observe the outcome with Awaitil
 calls the hubstitute API with `GITHUB_TOKEN` completes with the right conclusion and logs, seen
 through the runs, jobs and logs API. A failing step produces `failure`, and a cancelled run ends
 `cancelled`. Without an executor, the run stays `queued`.
+
+**Status:** done. The rules are in §8 ("Actions (v1)", "hubstitute-executor-act") and §5
+("Workflow tokens"). `ActRunsTest` is the "done when"; `WorkflowRunsTest` shows runs staying
+queued without an executor. The many-executors startup failure gets its test in phase 8, when
+there's a second executor.
 
 ### Phase 8: executor-mock
 

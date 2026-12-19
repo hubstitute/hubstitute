@@ -21,6 +21,11 @@
     </properties>
 
     <dependencies>
+        <!-- Workflow files (DESIGN.md §8) -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

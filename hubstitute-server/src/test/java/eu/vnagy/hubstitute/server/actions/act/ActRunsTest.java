@@ -1,0 +1,269 @@
+package eu.vnagy.hubstitute.server.actions.act;
+
+import static eu.vnagy.hubstitute.server.testsupport.Api.bearer;
+import static eu.vnagy.hubstitute.server.testsupport.Api.json;
+import static eu.vnagy.hubstitute.server.testsupport.LocalGit.token;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import eu.vnagy.hubstitute.server.testsupport.Api;
+import eu.vnagy.hubstitute.server.testsupport.LocalGit;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.kohsuke.github.GHIssue;
+import org.kohsuke.github.GHRepository;
+import org.kohsuke.github.GHWorkflowJob;
+import org.kohsuke.github.GHWorkflowRun;
+import org.kohsuke.github.GitHub;
+import tools.jackson.databind.JsonNode;
+
+/** Workflows really run, with act (DESIGN.md §8, phase 7's "done when"). */
+@EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
+class ActRunsTest extends ActTest {
+
+  private static final Duration RUN_TIMEOUT = Duration.ofMinutes(3);
+
+  private static final String STAND_IN =
+      """
+      name: Stand-in
+      description: Stands in for an action that would reach the outside world.
+      inputs:
+        greeting:
+          required: true
+      runs:
+        using: composite
+        steps:
+          - run: echo "stand-in says ${{ inputs.greeting }}"
+            shell: sh
+      """;
+
+  @Test
+  void aWorkflowChecksOutRunsAStandInAndCallsTheApiWithItsToken() throws Exception {
+    standIn();
+    commit("main", "marker.txt", "the checked-out marker\n");
+    String head =
+        commit(
+            "main",
+            ".github/workflows/ci.yml",
+            """
+            name: CI
+            on:
+              workflow_dispatch:
+                inputs:
+                  greeting:
+                    default: hello
+            defaults:
+              run:
+                shell: sh
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                steps:
+                  - uses: actions/checkout@v4
+                  - run: cat marker.txt
+                  - uses: LOGIN/stand-in@v1
+                    with:
+                      greeting: ${{ inputs.greeting }}
+                  - name: Call the API
+                    run: |
+                      wget -q -O - --header "Authorization: Bearer $GITHUB_TOKEN" \\
+                        --header "Content-Type: application/json" \\
+                        --post-data '{"title":"From the workflow"}' \\
+                        "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues"
+                      # The token works for this repository only.
+                      ! wget -q -O - --header "Authorization: Bearer $GITHUB_TOKEN" \\
+                        --header "Content-Type: application/json" \\
+                        --post-data '{"content":"x"}' \\
+                        "$GITHUB_API_URL/repos/LOGIN/stand-in/git/blobs"
+            """
+                .replace("LOGIN", login));
+    GitHub github = githubWithOAuthToken(pat);
+    GHRepository repository = github.getRepository(login + "/example-repo");
+
+    repository.getWorkflow("ci.yml").dispatch("main", Map.of("greeting", "hi there"));
+
+    GHWorkflowRun run =
+        await()
+            .atMost(RUN_TIMEOUT)
+            .until(
+                () -> repository.queryWorkflowRuns().list().toList(),
+                runs ->
+                    runs.size() == 1
+                        && runs.getFirst().getStatus() == GHWorkflowRun.Status.COMPLETED)
+            .getFirst();
+    assertThat(run.getConclusion()).as(log(run)).isEqualTo(GHWorkflowRun.Conclusion.SUCCESS);
+    assertThat(run.getHeadSha()).isEqualTo(head);
+    assertThat(run.getRunStartedAt()).isNotNull();
+
+    List<GHWorkflowJob> jobs = run.listJobs().toList();
+    assertThat(jobs).hasSize(1);
+    GHWorkflowJob job = jobs.getFirst();
+    assertThat(job.getName()).isEqualTo("build");
+    assertThat(job.getConclusion()).isEqualTo(GHWorkflowRun.Conclusion.SUCCESS);
+    assertThat(job.getCompletedAt()).isNotNull();
+    List<String> steps = new ArrayList<>();
+    for (GHWorkflowJob.Step step : job.getSteps()) {
+      steps.add(step.getNumber() + " " + step.getName() + " " + step.getConclusion());
+    }
+    // Numbered as on GitHub. Unnamed steps are named as act names them: GitHub would put "Run "
+    // in front.
+    assertThat(steps)
+        .containsExactly(
+            "1 Set up job success",
+            "2 actions/checkout@v4 success",
+            "3 cat marker.txt success",
+            "4 " + login + "/stand-in@v1 success",
+            "5 Call the API success",
+            "6 Complete job success");
+    assertThat(repository.getWorkflowJob(job.getId()).getName()).isEqualTo("build");
+
+    String log = job.downloadLogs(this::text);
+    assertThat(log).contains("the checked-out marker").contains("stand-in says hi there");
+
+    // The workflow's API call: as the run's actor, the token gone with the run.
+    GHIssue issue = repository.getIssue(1);
+    assertThat(issue.getTitle()).isEqualTo("From the workflow");
+    assertThat(issue.getUser().getLogin()).isEqualTo(login);
+  }
+
+  @Test
+  void aFailingStepFailsItsJobAndTheRun() throws Exception {
+    commit(
+        "main",
+        ".github/workflows/failing.yml",
+        """
+        name: Failing
+        on: workflow_dispatch
+        defaults:
+          run:
+            shell: sh
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo before
+              - run: echo about to fail && exit 3
+              - run: echo never
+        """);
+
+    long id = dispatched("failing.yml", "main");
+
+    JsonNode run = completed(id);
+    assertThat(run.get("conclusion").asString()).isEqualTo("failure");
+    JsonNode job = jobs(id).get(0);
+    assertThat(job.get("conclusion").asString()).isEqualTo("failure");
+    assertThat(stepConclusions(job))
+        .startsWith(
+            "Set up job success", "echo before success", "echo about to fail && exit 3 failure")
+        .doesNotContain("echo never success")
+        .endsWith("Complete job success");
+
+    // The log is a redirect away, and needs no credentials.
+    Api.Response redirect = api().get(actions + "/jobs/" + job.get("id").asLong() + "/logs", owner);
+    assertThat(redirect.status()).isEqualTo(302);
+    String location = redirect.header("Location");
+    Api.Response log = api().get(location.substring(location.indexOf("/_hubstitute/")));
+    assertThat(log.status()).isEqualTo(200);
+    assertThat(log.body()).contains("about to fail");
+  }
+
+  @Test
+  void aCancelledRunEndsCancelled() throws Exception {
+    commit(
+        "main",
+        ".github/workflows/slow.yml",
+        """
+        name: Slow
+        on: workflow_dispatch
+        defaults:
+          run:
+            shell: sh
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: sleep 300
+        """);
+    long id = dispatched("slow.yml", "main");
+    await()
+        .atMost(RUN_TIMEOUT)
+        .until(() -> stepConclusions(jobsOrNone(id)).contains("sleep 300 null"));
+    assertThat(run(id).get("status").asString()).isEqualTo("in_progress");
+
+    Api.Response cancel = api().post(actions + "/runs/" + id + "/cancel", "{}", bearer(owner));
+
+    assertThat(cancel.status()).as(cancel.body()).isEqualTo(202);
+    JsonNode run = completed(id);
+    assertThat(run.get("conclusion").asString()).isEqualTo("cancelled");
+    JsonNode job = jobs(id).get(0);
+    assertThat(job.get("status").asString()).isEqualTo("completed");
+    assertThat(job.get("conclusion").asString()).isEqualTo("cancelled");
+    // act reports what it stopped as failed: stopping made it fail, so it's cancelled.
+    assertThat(stepConclusions(job)).contains("sleep 300 cancelled");
+  }
+
+  /** {@code LOGIN/stand-in}, public, with a composite action tagged {@code v1}. */
+  private void standIn() throws Exception {
+    assertThat(api().post("/user/repos", json("name", "stand-in"), bearer(owner)).status())
+        .isEqualTo(201);
+    try (LocalGit action = LocalGit.init()) {
+      action.commit("action.yml", STAND_IN, "Stand-in action");
+      action.lightweightTag("v1");
+      action.push(
+          baseUrl() + "/" + login + "/stand-in.git",
+          token(pat),
+          "refs/heads/main:refs/heads/main",
+          "refs/tags/v1:refs/tags/v1");
+    }
+  }
+
+  private JsonNode completed(long id) {
+    return await()
+        .atMost(RUN_TIMEOUT)
+        .until(() -> run(id), run -> run.get("status").asString().equals("completed"));
+  }
+
+  private JsonNode jobs(long id) {
+    Api.Response response = api().get(actions + "/runs/" + id + "/jobs", owner);
+    assertThat(response.status()).as(response.body()).isEqualTo(200);
+    return response.json().get("jobs");
+  }
+
+  private JsonNode jobsOrNone(long id) {
+    JsonNode jobs = jobs(id);
+    return jobs.isEmpty() ? null : jobs.get(0);
+  }
+
+  private static List<String> stepConclusions(JsonNode job) {
+    List<String> steps = new ArrayList<>();
+    if (job != null) {
+      for (JsonNode step : job.get("steps")) {
+        steps.add(step.get("name").asString() + " " + step.get("conclusion").asString("null"));
+      }
+    }
+    return steps;
+  }
+
+  private String text(java.io.InputStream in) throws java.io.IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    in.transferTo(out);
+    return out.toString(StandardCharsets.UTF_8);
+  }
+
+  /** The run's logs, for a failure's message. */
+  private String log(GHWorkflowRun run) throws java.io.IOException {
+    StringBuilder log = new StringBuilder();
+    for (GHWorkflowJob job : run.listJobs()) {
+      log.append(job.downloadLogs(this::text));
+    }
+    return log.toString();
+  }
+}

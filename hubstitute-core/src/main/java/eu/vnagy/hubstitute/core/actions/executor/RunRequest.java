@@ -1,0 +1,35 @@
+package eu.vnagy.hubstitute.core.actions.executor;
+
+import java.net.URI;
+import java.util.Map;
+
+/**
+ * A run for an executor to run.
+ *
+ * @param repository {@code owner/name}
+ * @param workflowPath e.g. {@code .github/workflows/ci.yml}
+ * @param workflow the workflow file's content at {@code headSha}
+ * @param event e.g. {@code workflow_dispatch}
+ * @param eventPayload the event, as GitHub's webhook payload has it (JSON)
+ * @param ref the full ref the run is for, e.g. {@code refs/heads/main}
+ * @param inputs a dispatch's inputs, defaults included
+ * @param actor the login of who started the run
+ * @param token the run's {@code GITHUB_TOKEN}: works for the run's repository while it runs
+ * @param serverUrl hubstitute's base URL: {@code GITHUB_SERVER_URL}, and where git is served
+ * @param apiUrl {@code GITHUB_API_URL}
+ */
+public record RunRequest(
+    long runId,
+    int runNumber,
+    String repository,
+    String workflowPath,
+    String workflow,
+    String event,
+    String eventPayload,
+    String ref,
+    String headSha,
+    Map<String, String> inputs,
+    String actor,
+    String token,
+    URI serverUrl,
+    URI apiUrl) {}

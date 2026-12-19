@@ -233,11 +233,18 @@ public class Repos {
     repos.setPushedAt(repositoryId, Instant.now());
   }
 
-  /** What the caller may do with the repository. Anonymous callers may read public ones. */
+  /**
+   * What the caller may do with the repository. Anonymous callers may read public ones. A
+   * workflow's {@code GITHUB_TOKEN} may push to its run's repository, and read public ones.
+   */
   @Transactional(readOnly = true)
   public RepoPermission permission(Repo repo, AuthenticatedAccount caller) {
     RepoPermission granted = RepoPermission.NONE;
-    if (caller != null) {
+    if (caller != null && caller.repositoryId() != null) {
+      if (caller.repositoryId().equals(repo.getId())) {
+        return RepoPermission.WRITE;
+      }
+    } else if (caller != null) {
       Account owner = repo.getOwner();
       if (caller.siteAdmin() || owner.getId() == caller.id()) {
         granted = RepoPermission.ADMIN;

@@ -28,6 +28,10 @@ public class AccessTokenRepository {
     database.save(token);
   }
 
+  public void delete(long id) {
+    database.find(AccessToken.class).where().idEq(id).delete();
+  }
+
   public int deleteAll(Account account, TokenKind kind) {
     return database
         .find(AccessToken.class)

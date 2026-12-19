@@ -78,7 +78,9 @@ public final class LocalGit implements AutoCloseable {
   /** Writes a file and commits it on the current branch. Returns the commit's SHA. */
   public String commit(String path, String content, String message) {
     try {
-      Files.writeString(directory.resolve(path), content, StandardCharsets.UTF_8);
+      Path file = directory.resolve(path);
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, content, StandardCharsets.UTF_8);
       git.add().addFilepattern(path).call();
       RevCommit commit =
           git.commit()

@@ -57,6 +57,9 @@ public class AccessToken {
   @Column(length = 255)
   private String fingerprint;
 
+  /** For a {@link TokenKind#WORKFLOW} token, the repository it works for. */
+  private Long repositoryId;
+
   @WhenCreated private Instant createdAt;
 
   @WhenModified private Instant updatedAt;
@@ -112,6 +115,14 @@ public class AccessToken {
     this.note = note;
     this.noteUrl = noteUrl;
     this.fingerprint = fingerprint;
+  }
+
+  public Long getRepositoryId() {
+    return repositoryId;
+  }
+
+  public void setRepositoryId(Long repositoryId) {
+    this.repositoryId = repositoryId;
   }
 
   public Instant getCreatedAt() {

@@ -12,7 +12,7 @@
 
     <artifactId>hubstitute-executor-act</artifactId>
     <name>hubstitute-executor-act</name>
-    <description>Workflow executor that runs workflows with nektos/act. Empty until phase 7.</description>
+    <description>Workflow executor that runs workflows with nektos/act.</description>
 
     <dependencies>
         <dependency>

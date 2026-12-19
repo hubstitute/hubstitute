@@ -25,7 +25,10 @@ public class HubstituteTokenAuthentication {
         tokens.find(secret).orElseThrow(() -> new InvalidBearerTokenException("Unknown token"));
     Account account = token.getAccount();
     return new AccountAuthenticationToken(
-        new AuthenticatedAccount(account.getId(), account.getLogin(), account.isSiteAdmin()),
+        token.getRepositoryId() == null
+            ? new AuthenticatedAccount(account.getId(), account.getLogin(), account.isSiteAdmin())
+            : new AuthenticatedAccount(
+                account.getId(), account.getLogin(), false, token.getRepositoryId()),
         secret,
         token.getScopes());
   }

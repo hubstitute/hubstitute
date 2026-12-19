@@ -1,0 +1,507 @@
+package eu.vnagy.hubstitute.core.actions;
+
+import eu.vnagy.hubstitute.core.account.Account;
+import eu.vnagy.hubstitute.core.account.AccountRepository;
+import eu.vnagy.hubstitute.core.actions.executor.Executor;
+import eu.vnagy.hubstitute.core.actions.executor.RunRequest;
+import eu.vnagy.hubstitute.core.api.ApiException;
+import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
+import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
+import eu.vnagy.hubstitute.core.config.HubstituteProperties;
+import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.repo.Repo;
+import eu.vnagy.hubstitute.core.repo.Repos;
+import eu.vnagy.hubstitute.core.token.Tokens;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Workflow runs (DESIGN.md §8): dispatching, listing, cancelling, and their jobs and logs.
+ *
+ * <p>A dispatched run is {@code queued}. Once it's committed, it goes to the executor, if there is
+ * one, with a {@code GITHUB_TOKEN} minted for it; the executor then drives it through {@link
+ * RunProgress}. Reading takes read access to the repository, dispatching and cancelling push
+ * access.
+ */
+@Service
+public class WorkflowRuns {
+
+  private static final String RUN = "WorkflowRun";
+
+  private static final int MAX_INPUTS = 25;
+
+  /** The statuses and conclusions {@code status} filters on, as GitHub documents them. */
+  private static final Set<String> STATUSES =
+      Set.of(
+          "completed",
+          "action_required",
+          "cancelled",
+          "failure",
+          "neutral",
+          "skipped",
+          "stale",
+          "success",
+          "timed_out",
+          "in_progress",
+          "queued",
+          "requested",
+          "waiting",
+          "pending");
+
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  private final Repos repos;
+  private final Workflows workflows;
+  private final WorkflowRepository rows;
+  private final AccountRepository accounts;
+  private final GitStorage storage;
+  private final Tokens tokens;
+  private final RunProgress progress;
+  private final ExecutorRegistry executors;
+  private final HubstituteProperties properties;
+
+  public WorkflowRuns(
+      Repos repos,
+      Workflows workflows,
+      WorkflowRepository rows,
+      AccountRepository accounts,
+      GitStorage storage,
+      Tokens tokens,
+      RunProgress progress,
+      ExecutorRegistry executors,
+      HubstituteProperties properties) {
+    this.repos = repos;
+    this.workflows = workflows;
+    this.rows = rows;
+    this.accounts = accounts;
+    this.storage = storage;
+    this.tokens = tokens;
+    this.progress = progress;
+    this.executors = executors;
+    this.properties = properties;
+  }
+
+  /** A run's head commit, as {@code head_commit} has it. */
+  public record HeadCommit(
+      String sha,
+      String treeSha,
+      String message,
+      Instant timestamp,
+      String authorName,
+      String authorEmail,
+      String committerName,
+      String committerEmail) {}
+
+  /**
+   * Runs, with what their representation needs.
+   *
+   * @param headCommits by sha; a run whose commit is gone has none
+   */
+  public record Runs(
+      Repos.Visible visible,
+      String defaultBranch,
+      boolean authenticated,
+      List<WorkflowRun> runs,
+      Map<String, HeadCommit> headCommits) {}
+
+  /** What {@code GET …/runs} asks for, as given; {@code null} where absent. */
+  public record RunQuery(
+      String actor,
+      String branch,
+      String event,
+      String status,
+      String created,
+      String headSha,
+      String checkSuiteId) {}
+
+  /**
+   * {@code actions/create-workflow-dispatch}: a run of the workflow file as the ref has it, with
+   * the inputs it declares (their defaults where not given).
+   */
+  @Transactional
+  public WorkflowRun dispatch(
+      String owner, String name, String workflowId, AuthenticatedAccount caller, JsonNode body) {
+    Repos.Visible visible = repos.requireWrite(owner, name, caller);
+    Repo repo = visible.repo();
+    Workflow workflow = workflows.get(repo, workflowId).workflow();
+    if (body == null || !body.isObject()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Problems parsing JSON");
+    }
+    JsonNode refNode = body.path("ref");
+    if (refNode.isMissingNode() || refNode.isNull()) {
+      throw ApiException.validationFailed(FieldError.missing(RUN, "ref"));
+    }
+    if (!refNode.isString()) {
+      throw ApiException.validationFailed(FieldError.invalid(RUN, "ref"));
+    }
+    Head head = head(repo, refNode.stringValue());
+    String content =
+        workflows.files(repo.getId(), head.sha()).orElseThrow().get(workflow.getPath());
+    if (content == null) {
+      throw ApiException.notFound();
+    }
+    WorkflowFile file = WorkflowFile.parse(workflow.getPath(), content);
+    if (!file.dispatchable()) {
+      throw ApiException.unprocessable("Workflow does not have 'workflow_dispatch' trigger");
+    }
+    Map<String, String> inputs = inputs(file, body.path("inputs"));
+    Account actor =
+        accounts.findById(caller.id()).orElseThrow(ApiException::requiresAuthentication);
+    WorkflowRun run =
+        new WorkflowRun(
+            workflow,
+            rows.nextRunNumber(workflow.getId()),
+            file.name(),
+            "workflow_dispatch",
+            head.branch(),
+            head.sha(),
+            actor,
+            JSON.writeValueAsString(inputs));
+    rows.save(run);
+    long runId = run.getId();
+    executors
+        .executor()
+        .ifPresent(executor ->
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                  @Override
+                  public void afterCommit() {
+                    handOver(executor, runId, content, head.ref());
+                  }
+                }));
+    return run;
+  }
+
+  /** Gives a committed run to the executor, with a new {@code GITHUB_TOKEN}. */
+  private void handOver(Executor executor, long runId, String workflow, String ref) {
+    RunRequest request = progress.prepare(runId, workflow, ref, properties.externalUrl());
+    if (request != null) {
+      executor.start(request, RunProgress.listener(runId, progress));
+    }
+  }
+
+  /**
+   * {@code actions/list-workflow-runs-for-repo} and, with a workflow, {@code list-workflow-runs}.
+   */
+  @Transactional
+  public Runs list(
+      String owner, String name, String workflowId, AuthenticatedAccount caller, RunQuery q) {
+    Repos.Visible visible = repos.get(owner, name, caller);
+    Repo repo = visible.repo();
+    Workflow workflow = workflowId == null ? null : workflows.get(repo, workflowId).workflow();
+    if (q.status() != null && !STATUSES.contains(q.status())) {
+      throw ApiException.validationFailed(FieldError.invalid(RUN, "status"));
+    }
+    if (q.checkSuiteId() != null) {
+      // hubstitute has no check suites.
+      return runs(visible, caller, List.of());
+    }
+    Long actorId = null;
+    if (q.actor() != null) {
+      Optional<Account> actor = accounts.findUser(q.actor());
+      if (actor.isEmpty()) {
+        return runs(visible, caller, List.of());
+      }
+      actorId = actor.get().getId();
+    }
+    Instant[] created = created(q.created());
+    return runs(
+        visible,
+        caller,
+        rows.runs(
+            repo,
+            new WorkflowRepository.RunFilter(
+                workflow,
+                actorId,
+                q.branch(),
+                q.event(),
+                q.status(),
+                q.headSha(),
+                created[0],
+                created[1])));
+  }
+
+  /** A run, as {@link Runs} of one. */
+  @Transactional(readOnly = true)
+  public Runs get(String owner, String name, String runId, AuthenticatedAccount caller) {
+    Repos.Visible visible = repos.get(owner, name, caller);
+    return runs(visible, caller, List.of(run(visible.repo(), runId)));
+  }
+
+  private Runs runs(Repos.Visible visible, AuthenticatedAccount caller, List<WorkflowRun> runs) {
+    long id = visible.repo().getId();
+    Map<String, HeadCommit> commits = new LinkedHashMap<>();
+    storage.with(
+        id,
+        repository -> {
+          try (RevWalk walk = new RevWalk(repository)) {
+            for (WorkflowRun run : runs) {
+              if (commits.containsKey(run.getHeadSha())) {
+                continue;
+              }
+              try {
+                RevCommit c = walk.parseCommit(ObjectId.fromString(run.getHeadSha()));
+                commits.put(
+                    run.getHeadSha(),
+                    new HeadCommit(
+                        c.name(),
+                        c.getTree().name(),
+                        c.getFullMessage(),
+                        c.getCommitterIdent().getWhenAsInstant(),
+                        c.getAuthorIdent().getName(),
+                        c.getAuthorIdent().getEmailAddress(),
+                        c.getCommitterIdent().getName(),
+                        c.getCommitterIdent().getEmailAddress()));
+              } catch (org.eclipse.jgit.errors.MissingObjectException gone) {
+                // Garbage collected: the run has no head commit any more.
+              }
+            }
+          }
+          return null;
+        });
+    return new Runs(visible, storage.defaultBranch(id), caller != null, runs, commits);
+  }
+
+  /**
+   * {@code actions/cancel-workflow-run}: forwarded to the executor, which ends the run {@code
+   * cancelled}. A run no executor has is cancelled right away.
+   */
+  @Transactional
+  public void cancel(String owner, String name, String runId, AuthenticatedAccount caller) {
+    WorkflowRun run = run(repos.requireWrite(owner, name, caller).repo(), runId);
+    if (run.isCompleted()) {
+      throw ApiException.conflict("Cannot cancel a workflow run that is completed.");
+    }
+    run.requestCancel();
+    Optional<Executor> executor = executors.executor();
+    if (executor.isEmpty()) {
+      progress.complete(run, "cancelled");
+      return;
+    }
+    rows.save(run);
+    long id = run.getId();
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            executor.get().cancel(id);
+          }
+        });
+  }
+
+  @Transactional(readOnly = true)
+  public List<WorkflowJob> jobs(
+      String owner, String name, String runId, AuthenticatedAccount caller) {
+    return rows.jobs(run(repos.get(owner, name, caller).repo(), runId));
+  }
+
+  @Transactional(readOnly = true)
+  public WorkflowJob job(String owner, String name, String jobId, AuthenticatedAccount caller) {
+    Repo repo = repos.get(owner, name, caller).repo();
+    return id(jobId).flatMap(id -> rows.job(repo, id)).orElseThrow(ApiException::notFound);
+  }
+
+  /** A job's log, for the URL {@code …/jobs/{id}/logs} redirects to. */
+  @Transactional(readOnly = true)
+  public Optional<String> log(long jobId, String token) {
+    return rows.log(jobId, token);
+  }
+
+  /** The branch or tag a dispatch names, and where it points. */
+  private record Head(String ref, String branch, String sha) {}
+
+  private Head head(Repo repo, String given) {
+    return storage.with(
+        repo.getId(),
+        repository -> {
+          for (String candidate :
+              List.of(given, Constants.R_HEADS + given, Constants.R_TAGS + given)) {
+            if (!candidate.startsWith(Constants.R_REFS)) {
+              continue;
+            }
+            Ref ref = repository.exactRef(candidate);
+            if (ref != null) {
+              try (RevWalk walk = new RevWalk(repository)) {
+                ObjectId commit = walk.parseCommit(ref.getObjectId()).getId();
+                String shortName = org.eclipse.jgit.lib.Repository.shortenRefName(candidate);
+                return new Head(candidate, shortName, commit.name());
+              } catch (org.eclipse.jgit.errors.IncorrectObjectTypeException e) {
+                break;
+              }
+            }
+          }
+          throw ApiException.unprocessable("No ref found for: " + given);
+        });
+  }
+
+  /** The inputs: declared ones only, required ones given, defaults filled in. */
+  private static Map<String, String> inputs(WorkflowFile file, JsonNode given) {
+    Map<String, String> inputs = new LinkedHashMap<>();
+    if (!given.isMissingNode() && !given.isNull()) {
+      if (!given.isObject() || given.size() > MAX_INPUTS) {
+        throw ApiException.validationFailed(FieldError.invalid(RUN, "inputs"));
+      }
+      List<String> unexpected =
+          given.propertyNames().stream().filter(n -> !file.inputs().containsKey(n)).toList();
+      if (!unexpected.isEmpty()) {
+        throw ApiException.unprocessable(
+            "Unexpected inputs provided: "
+                + unexpected.stream()
+                    .map(n -> "\"" + n + "\"")
+                    .collect(Collectors.joining(", ", "[", "]")));
+      }
+      for (Map.Entry<String, JsonNode> entry : given.properties()) {
+        JsonNode value = entry.getValue();
+        if (!value.isValueNode() || value.isNull()) {
+          throw ApiException.validationFailed(FieldError.invalid(RUN, "inputs"));
+        }
+        inputs.put(entry.getKey(), value.asString());
+      }
+    }
+    for (Map.Entry<String, WorkflowFile.Input> declared : file.inputs().entrySet()) {
+      if (!inputs.containsKey(declared.getKey())) {
+        if (declared.getValue().required() && declared.getValue().defaultValue() == null) {
+          throw ApiException.unprocessable(
+              "Required input '" + declared.getKey() + "' not provided");
+        }
+        if (declared.getValue().defaultValue() != null) {
+          inputs.put(declared.getKey(), declared.getValue().defaultValue());
+        }
+      }
+    }
+    return inputs;
+  }
+
+  /**
+   * GitHub's {@code created} filter: a date or date-time, with {@code >}, {@code >=}, {@code <} or
+   * {@code <=}, or a range {@code from..to} ({@code *} for open). A date stands for its whole day
+   * (UTC). Returns {@code [from, to)}, {@code null} for open ends.
+   */
+  static Instant[] created(String created) {
+    if (created == null) {
+      return new Instant[2];
+    }
+    try {
+      int range = created.indexOf("..");
+      if (range >= 0) {
+        String from = created.substring(0, range);
+        String to = created.substring(range + 2);
+        return new Instant[] {
+          from.equals("*") ? null : start(from), to.equals("*") ? null : end(to)
+        };
+      }
+      if (created.startsWith(">=")) {
+        return new Instant[] {start(created.substring(2)), null};
+      }
+      if (created.startsWith(">")) {
+        return new Instant[] {end(created.substring(1)), null};
+      }
+      if (created.startsWith("<=")) {
+        return new Instant[] {null, end(created.substring(2))};
+      }
+      if (created.startsWith("<")) {
+        return new Instant[] {null, start(created.substring(1))};
+      }
+      return new Instant[] {start(created), end(created)};
+    } catch (DateTimeParseException e) {
+      throw ApiException.validationFailed(FieldError.invalid(RUN, "created"));
+    }
+  }
+
+  /** The first instant a date or date-time stands for. */
+  private static Instant start(String value) {
+    if (value.contains("T")) {
+      return OffsetDateTime.parse(value).toInstant();
+    }
+    return LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant();
+  }
+
+  /** The first instant after what a date or date-time stands for. */
+  private static Instant end(String value) {
+    if (value.contains("T")) {
+      return OffsetDateTime.parse(value).toInstant().plus(1, ChronoUnit.NANOS);
+    }
+    return LocalDate.parse(value).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+  }
+
+  private WorkflowRun run(Repo repo, String runId) {
+    return id(runId).flatMap(id -> rows.run(repo, id)).orElseThrow(ApiException::notFound);
+  }
+
+  private static Optional<Long> id(String id) {
+    try {
+      return Optional.of(Long.parseLong(id));
+    } catch (NumberFormatException e) {
+      return Optional.empty();
+    }
+  }
+
+  /** The event payload of a {@code workflow_dispatch}, as GitHub's webhook has it (in part). */
+  static String dispatchPayload(WorkflowRun run, String ref) {
+    ObjectNode payload = JSON.createObjectNode();
+    payload.set("inputs", JSON.readTree(run.getInputs()));
+    payload.put("ref", ref);
+    payload.put("workflow", run.getWorkflow().getPath());
+    ObjectNode repository = payload.putObject("repository");
+    repository.put("id", run.getRepository().getId());
+    repository.put("name", run.getRepository().getName());
+    repository.put("full_name", run.getRepository().getFullName());
+    repository.put("private", run.getRepository().isPrivate());
+    repository.putObject("owner").put("login", run.getRepository().getOwner().getLogin());
+    payload.putObject("sender").put("login", run.getActor().getLogin());
+    return JSON.writeValueAsString(payload);
+  }
+
+  /** The inputs of a run, as stored. */
+  static Map<String, String> inputs(WorkflowRun run) {
+    Map<String, String> inputs = new LinkedHashMap<>();
+    JSON.readTree(run.getInputs())
+        .properties()
+        .forEach(e -> inputs.put(e.getKey(), e.getValue().asString()));
+    return inputs;
+  }
+
+  /** Mints the token and builds the request; in {@link RunProgress}, which has the transaction. */
+  static RunRequest request(
+      WorkflowRun run, String workflow, String ref, String token, java.net.URI server) {
+    String base = server.toString().replaceAll("/+$", "");
+    return new RunRequest(
+        run.getId(),
+        run.getRunNumber(),
+        run.getRepository().getFullName(),
+        run.getWorkflow().getPath(),
+        workflow,
+        run.getEvent(),
+        dispatchPayload(run, ref),
+        ref,
+        run.getHeadSha(),
+        inputs(run),
+        run.getActor().getLogin(),
+        token,
+        java.net.URI.create(base),
+        java.net.URI.create(base));
+  }
+}

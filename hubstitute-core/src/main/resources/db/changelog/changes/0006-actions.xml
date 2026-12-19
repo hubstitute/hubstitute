@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- A workflow's GITHUB_TOKEN works for its run's repository only (DESIGN.md §5). -->
+  <changeSet id="0006-access-token-repository" author="vilmos.nagy">
+    <addColumn tableName="access_token">
+      <column name="repository_id" type="bigint">
+        <constraints foreignKeyName="fk_access_token_repository_id"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+    </addColumn>
+    <createIndex tableName="access_token" indexName="ix_access_token_repository_id">
+      <column name="repository_id"/>
+    </createIndex>
+  </changeSet>
+
+  <!-- Workflows, their runs, jobs and steps go away with their repository (DESIGN.md §8). -->
+  <changeSet id="0006-actions" author="vilmos.nagy">
+    <createTable tableName="workflow">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_workflow" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="repository_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_repository_id"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+      <column name="path" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="last_run_number" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="workflow" columnNames="repository_id, path"
+        constraintName="uq_workflow_repository_id_path"/>
+
+    <createTable tableName="workflow_run">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_workflow_run" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="repository_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_run_repository_id"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+      <column name="workflow_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_run_workflow_id"
+            references="workflow(id)" deleteCascade="true"/>
+      </column>
+      <column name="run_number" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="name" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="event" type="varchar(50)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="status" type="varchar(20)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="conclusion" type="varchar(20)"/>
+      <column name="head_branch" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="head_sha" type="varchar(40)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="actor_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_workflow_run_actor_id" references="account(id)"/>
+      </column>
+      <column name="inputs" type="varchar(65536)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="cancel_requested" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="token_id" type="bigint"/>
+      <column name="run_started_at" type="timestamp with time zone"/>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <createIndex tableName="workflow_run" indexName="ix_workflow_run_repository_id">
+      <column name="repository_id"/>
+    </createIndex>
+    <createIndex tableName="workflow_run" indexName="ix_workflow_run_workflow_id">
+      <column name="workflow_id"/>
+    </createIndex>
+    <createIndex tableName="workflow_run" indexName="ix_workflow_run_actor_id">
+      <column name="actor_id"/>
+    </createIndex>
+
+    <createTable tableName="workflow_job">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_workflow_job" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="run_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_job_run_id"
+            references="workflow_run(id)" deleteCascade="true"/>
+      </column>
+      <column name="job_key" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="name" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="status" type="varchar(20)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="conclusion" type="varchar(20)"/>
+      <column name="started_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="completed_at" type="timestamp with time zone"/>
+      <column name="log_token" type="varchar(64)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="log" type="clob"/>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="workflow_job" columnNames="run_id, job_key"
+        constraintName="uq_workflow_job_run_id_job_key"/>
+
+    <createTable tableName="workflow_step">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_workflow_step" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="job_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_step_job_id"
+            references="workflow_job(id)" deleteCascade="true"/>
+      </column>
+      <column name="number" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="name" type="varchar(1024)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="status" type="varchar(20)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="conclusion" type="varchar(20)"/>
+      <column name="started_at" type="timestamp with time zone"/>
+      <column name="completed_at" type="timestamp with time zone"/>
+    </createTable>
+    <addUniqueConstraint tableName="workflow_step" columnNames="job_id, number"
+        constraintName="uq_workflow_step_job_id_number"/>
+  </changeSet>
+
+</databaseChangeLog>

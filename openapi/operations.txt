@@ -51,3 +51,13 @@ pulls/get
 pulls/update
 pulls/merge
 pulls/check-if-merged
+actions/list-repo-workflows
+actions/get-workflow
+actions/create-workflow-dispatch
+actions/list-workflow-runs-for-repo
+actions/list-workflow-runs
+actions/get-workflow-run
+actions/cancel-workflow-run
+actions/list-jobs-for-workflow-run
+actions/get-job-for-workflow-run
+actions/download-job-logs-for-workflow-run

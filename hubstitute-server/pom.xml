@@ -17,6 +17,8 @@
     <properties>
         <!-- Written by the Surefire suite, checked by OperationCoverageIT (DESIGN.md §4) -->
         <hubstitute.exercised-operations>${project.build.directory}/exercised-operations.txt</hubstitute.exercised-operations>
+        <!-- The act suite's own file: each test JVM starts its file afresh. -->
+        <hubstitute.exercised-operations-act>${project.build.directory}/exercised-operations-act.txt</hubstitute.exercised-operations-act>
     </properties>
 
     <dependencies>
@@ -38,6 +40,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Only the act suite has it on its classpath (see the Surefire executions). -->
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-executor-act</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -130,10 +138,39 @@
                 <configuration>
                     <!-- Ebean's DDL generation (SchemaTest) writes into the working directory -->
                     <workingDirectory>${project.build.directory}/surefire-workdir</workingDirectory>
-                    <systemPropertyVariables>
-                        <hubstitute.exercised-operations>${hubstitute.exercised-operations}</hubstitute.exercised-operations>
-                    </systemPropertyVariables>
                 </configuration>
+                <executions>
+                    <!-- The main suite runs without an executor: runs stay queued (DESIGN.md §8). -->
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/actions/act/**</exclude>
+                            </excludes>
+                            <classpathDependencyExcludes>
+                                <classpathDependencyExclude>eu.vnagy.hubstitute:hubstitute-executor-act</classpathDependencyExclude>
+                            </classpathDependencyExcludes>
+                            <systemPropertyVariables>
+                                <hubstitute.exercised-operations>${hubstitute.exercised-operations}</hubstitute.exercised-operations>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                    <!-- The executor-act suite (DESIGN.md §10): the same application, with act. -->
+                    <execution>
+                        <id>act-test</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>**/actions/act/*Test.java</include>
+                            </includes>
+                            <systemPropertyVariables>
+                                <hubstitute.exercised-operations>${hubstitute.exercised-operations-act}</hubstitute.exercised-operations>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <!-- *IT tests run after packaging: they build the Docker image from the packaged jar. -->
             <plugin>

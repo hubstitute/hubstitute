@@ -1,0 +1,320 @@
+package eu.vnagy.hubstitute.executor.act;
+
+import eu.vnagy.hubstitute.core.actions.executor.Conclusion;
+import eu.vnagy.hubstitute.core.actions.executor.Executor;
+import eu.vnagy.hubstitute.core.actions.executor.ExecutorContext;
+import eu.vnagy.hubstitute.core.actions.executor.RunListener;
+import eu.vnagy.hubstitute.core.actions.executor.RunRequest;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.transport.CredentialsProvider;
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+/**
+ * Runs workflows with nektos/act (DESIGN.md §8). act runs as a process next to hubstitute; it
+ * starts the job containers through the container runtime's socket.
+ *
+ * <p>For a run, the executor clones the repository from hubstitute at the run's commit, resolves
+ * the workflow's actions from hubstitute too ({@link ActionResolver}), and starts act on the
+ * workflow with the event payload, the run's {@code GITHUB_TOKEN} (as a secret) and the {@code
+ * GITHUB_*} URLs pointing at hubstitute. act's {@code --json} output is turned into transitions and
+ * logs ({@link ActOutput}). act checks out the repository itself, from the clone, for {@code
+ * actions/checkout}.
+ *
+ * <p>Configuration, under {@code hubstitute.executor.act.}:
+ *
+ * <ul>
+ *   <li>{@code binary}: the act executable (default {@code act}, from the {@code PATH})
+ *   <li>{@code platforms}: act's {@code -P} mappings of {@code runs-on} labels to images,
+ *       comma-separated (default {@code ubuntu-latest=catthehacker/ubuntu:act-latest})
+ *   <li>{@code pull}: whether act pulls images that are already there (default {@code true})
+ *   <li>{@code network}: the container network jobs run in (default act's: the host's)
+ *   <li>{@code docker-host}: the container runtime's socket, as {@code DOCKER_HOST} (default the
+ *       environment's)
+ *   <li>{@code server-url}: where jobs reach hubstitute, when that isn't its external URL
+ * </ul>
+ */
+public class ActExecutor implements Executor {
+
+  private static final Logger LOG = LoggerFactory.getLogger(ActExecutor.class);
+
+  private static final String PREFIX = "hubstitute.executor.act.";
+
+  private String binary;
+  private List<String> platforms;
+  private boolean pull;
+  private String network;
+  private String dockerHost;
+  private String serverUrl;
+
+  private final Map<Long, Running> running = new ConcurrentHashMap<>();
+
+  /** A run being run: its act process, once started, and whether it was cancelled. */
+  private static final class Running {
+    Process process;
+    boolean cancelled;
+  }
+
+  @Override
+  public String id() {
+    return "act";
+  }
+
+  @Override
+  public void initialize(ExecutorContext context) {
+    binary = context.property(PREFIX + "binary").orElse("act");
+    platforms =
+        Arrays.stream(
+                context
+                    .property(PREFIX + "platforms")
+                    .orElse("ubuntu-latest=catthehacker/ubuntu:act-latest")
+                    .split(","))
+            .map(String::strip)
+            .filter(p -> !p.isEmpty())
+            .toList();
+    pull = Boolean.parseBoolean(context.property(PREFIX + "pull").orElse("true"));
+    network = context.property(PREFIX + "network").orElse(null);
+    dockerHost = context.property(PREFIX + "docker-host").orElse(null);
+    serverUrl = context.property(PREFIX + "server-url").orElse(null);
+  }
+
+  @Override
+  public void start(RunRequest run, RunListener listener) {
+    running.put(run.runId(), new Running());
+    Thread.ofVirtual().name("act-run-" + run.runId()).start(() -> run(run, listener));
+  }
+
+  @Override
+  public void cancel(long runId) {
+    Process process = cancelled(runId);
+    if (process != null) {
+      Thread.ofVirtual().name("act-cancel-" + runId).start(() -> stop(process));
+    }
+  }
+
+  /** Stops every run, and waits for act to have stopped their containers. */
+  @Override
+  public void close() {
+    for (long runId : running.keySet()) {
+      Process process = cancelled(runId);
+      if (process != null) {
+        stop(process);
+      }
+    }
+  }
+
+  /** Marks the run cancelled; returns its act process, if it has one yet. */
+  private Process cancelled(long runId) {
+    Running run = running.get(runId);
+    if (run == null) {
+      return null;
+    }
+    synchronized (run) {
+      run.cancelled = true;
+      return run.process;
+    }
+  }
+
+  private void run(RunRequest run, RunListener listener) {
+    Path directory = null;
+    Conclusion conclusion = Conclusion.FAILURE;
+    try {
+      directory = Files.createTempDirectory("hubstitute-act-" + run.runId() + "-");
+      conclusion = act(run, listener, directory);
+    } catch (IOException | RuntimeException e) {
+      LOG.warn("Run {} failed to run with act", run.runId(), e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } finally {
+      Running state = running.remove(run.runId());
+      if (state != null && state.cancelled) {
+        conclusion = Conclusion.CANCELLED;
+      }
+      listener.runCompleted(conclusion);
+      if (directory != null) {
+        delete(directory);
+      }
+    }
+  }
+
+  private Conclusion act(RunRequest run, RunListener listener, Path directory)
+      throws IOException, InterruptedException {
+    String base =
+        (serverUrl != null ? serverUrl : run.serverUrl().toString()).replaceAll("/+$", "");
+    String api = serverUrl != null ? base : run.apiUrl().toString().replaceAll("/+$", "");
+    CredentialsProvider credentials =
+        new UsernamePasswordCredentialsProvider("x-access-token", run.token());
+
+    Path workspace = directory.resolve("workspace");
+    checkout(run, run.serverUrl().toString().replaceAll("/+$", ""), credentials, workspace);
+    var actions =
+        new ActionResolver(
+                run.serverUrl().toString().replaceAll("/+$", ""),
+                credentials,
+                Files.createDirectories(directory.resolve("actions")))
+            .resolve(run.workflow());
+
+    Path event = Files.writeString(directory.resolve("event.json"), run.eventPayload());
+    Path secrets = directory.resolve("secrets");
+    Files.writeString(secrets, "GITHUB_TOKEN=" + run.token() + "\n");
+
+    List<String> command = new ArrayList<>();
+    command.addAll(
+        List.of(
+            binary,
+            run.event(),
+            "--workflows",
+            run.workflowPath(),
+            "--eventpath",
+            event.toString(),
+            "--json",
+            "--no-cache-server",
+            "--rm",
+            "--container-daemon-socket",
+            "-",
+            "--pull=" + pull,
+            "--secret-file",
+            secrets.toString(),
+            "--actor",
+            run.actor()));
+    for (String platform : platforms) {
+      command.addAll(List.of("--platform", platform));
+    }
+    if (network != null) {
+      command.addAll(List.of("--network", network));
+    }
+    for (String env :
+        List.of(
+            "GITHUB_SERVER_URL=" + base,
+            "GITHUB_API_URL=" + api,
+            "GITHUB_GRAPHQL_URL=" + api + "/graphql",
+            "GITHUB_REPOSITORY=" + run.repository(),
+            "GITHUB_RUN_ID=" + run.runId(),
+            "GITHUB_RUN_NUMBER=" + run.runNumber())) {
+      command.addAll(List.of("--env", env));
+    }
+    run.inputs().forEach((name, value) -> command.addAll(List.of("--input", name + "=" + value)));
+    actions.forEach(
+        (action, clone) -> command.addAll(List.of("--local-repository", action + "=" + clone)));
+
+    ProcessBuilder builder =
+        new ProcessBuilder(command)
+            .directory(workspace.toFile())
+            .redirectErrorStream(true)
+            .redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")));
+    if (dockerHost != null) {
+      builder.environment().put("DOCKER_HOST", dockerHost);
+    }
+    Running state = running.get(run.runId());
+    Process process;
+    synchronized (state) {
+      if (state.cancelled) {
+        return Conclusion.CANCELLED;
+      }
+      process = builder.start();
+      state.process = process;
+    }
+    ActOutput output = new ActOutput(listener, workflowName(run.workflow(), run.workflowPath()));
+    try (BufferedReader lines =
+        new BufferedReader(
+            new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = lines.readLine()) != null) {
+        LOG.debug("act run {}: {}", run.runId(), line);
+        output.line(line);
+      }
+    }
+    int exit = process.waitFor();
+    return exit == 0 && !output.failed() ? Conclusion.SUCCESS : Conclusion.FAILURE;
+  }
+
+  /** The repository at the run's commit, on a branch named as the run's, as act wants it. */
+  private static void checkout(
+      RunRequest run, String gitBase, CredentialsProvider credentials, Path workspace)
+      throws IOException {
+    try (Git git =
+        Git.cloneRepository()
+            .setURI(gitBase + "/" + run.repository() + ".git")
+            .setDirectory(workspace.toFile())
+            .setCredentialsProvider(credentials)
+            .setNoCheckout(true)
+            .call()) {
+      // The clone made the default branch: move it, or the run's branch, to the run's commit.
+      git.checkout().setName(run.headSha()).call();
+      if (run.ref().startsWith(Constants.R_HEADS)) {
+        String branch = run.ref().substring(Constants.R_HEADS.length());
+        git.branchCreate().setName(branch).setStartPoint(run.headSha()).setForce(true).call();
+        git.checkout().setName(branch).call();
+      }
+    } catch (org.eclipse.jgit.api.errors.GitAPIException e) {
+      throw new IOException("Can't check out " + run.repository() + " at " + run.headSha(), e);
+    }
+  }
+
+  /** The workflow's name, as act prefixes job names with it. */
+  private static String workflowName(String workflow, String path) {
+    try {
+      Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(workflow);
+      if (document instanceof Map<?, ?> map && map.get("name") instanceof String name) {
+        return name;
+      }
+    } catch (RuntimeException e) {
+      // act fails on it too, and reports it.
+    }
+    return path;
+  }
+
+  /**
+   * Stops act with {@code SIGTERM}, upon which it stops and removes its containers; forcibly if it
+   * takes too long. Through the process handle: {@link Process#destroy()} would also close act's
+   * output, which is still being read, and act would die writing to it, leaving its containers.
+   */
+  private static void stop(Process process) {
+    ProcessHandle handle = process.toHandle();
+    handle.destroy();
+    try {
+      if (!process.waitFor(60, TimeUnit.SECONDS)) {
+        handle.destroyForcibly();
+      }
+    } catch (InterruptedException e) {
+      handle.destroyForcibly();
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private static void delete(Path directory) {
+    try (Stream<Path> files = Files.walk(directory)) {
+      files.sorted(Comparator.reverseOrder()).forEach(ActExecutor::deleteQuietly);
+    } catch (IOException | UncheckedIOException e) {
+      LOG.debug("Couldn't delete {}", directory, e);
+    }
+  }
+
+  private static void deleteQuietly(Path file) {
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+}

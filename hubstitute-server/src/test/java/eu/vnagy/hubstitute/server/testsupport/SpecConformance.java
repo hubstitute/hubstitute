@@ -117,7 +117,8 @@ public final class SpecConformance {
                         .reduce("", (a, b) -> a + b + System.lineSeparator())));
       }
     }
-    if (status >= 200 && status < 300) {
+    // Redirects count: some operations only answer with one (job logs' 302).
+    if (status >= 200 && status < 400) {
       recordExercised(operation.get().operationId());
     }
   }

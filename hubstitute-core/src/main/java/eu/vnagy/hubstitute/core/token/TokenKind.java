@@ -5,5 +5,7 @@ public enum TokenKind {
   /** {@code POST /authorizations}: a user's own token. */
   AUTHORIZATION,
   /** {@code POST /admin/users/{username}/authorizations}: a site admin's token for a user. */
-  IMPERSONATION
+  IMPERSONATION,
+  /** A workflow run's {@code GITHUB_TOKEN}: for its repository only, while the run runs. */
+  WORKFLOW
 }
