@@ -717,7 +717,7 @@ root is the quickstart (README).
 
 **Done when:** the full bootstrap flow (§5) works with a real client.
 
-**Status:** done. Rate limits moved to phase 8. The GHES-only endpoints brought in GitHub
+**Status:** done. Rate limits moved to phase 9. The GHES-only endpoints brought in GitHub
 Enterprise Server's description (§4). Minimal membership is `GET`/`PUT`/`DELETE
 /orgs/{org}/memberships/{username}` and `GET /orgs/{org}/members/{username}`.
 
@@ -771,18 +771,33 @@ read, edited and deleted, which `hub4j/github-api` needs for its comment objects
 method, the merged result is visible over git, and conflicting pull requests report
 non-mergeable and refuse to merge.
 
-### Phase 7: Actions core and executor-mock
+### Phase 7: Actions core and executor-act
 
 - Workflow discovery, and workflow lookup by ID and file name.
 - `workflow_dispatch`, runs (with filters), jobs, logs, cancel. The run state machine.
 - The Executor SPI and ServiceLoader lookup (none / one / many).
+- executor-act: act in a container, event payload and environment, per-run `GITHUB_TOKEN`.
+- Action resolution from hubstitute's git server, including stand-in actions.
+- Parsing act's output into job and step transitions and logs. Cancellation.
+
+Real execution comes first, so that the SPI and the run state machine are shaped by a real
+executor rather than by a test double. Until executor-mock arrives (phase 8), tests can't hold a
+run at a step: they dispatch tiny workflows and observe the outcome with Awaitility.
+
+**Done when:** a tiny workflow that checks out its repository, runs a local stand-in action, and
+calls the hubstitute API with `GITHUB_TOKEN` completes with the right conclusion and logs, seen
+through the runs, jobs and logs API. A failing step produces `failure`, and a cancelled run ends
+`cancelled`. Without an executor, the run stays `queued`.
+
+### Phase 8: executor-mock
+
 - executor-mock: rules, gates and defaults, over `/_hubstitute/executors/mock/...`.
 
 **Done when:** a test dispatches a workflow, holds the run with a gate, observes `in_progress`,
-releases it with `failure`, and sees the final state through the runs API. Without an executor,
-the run stays `queued`. With two executors, startup fails.
+releases it with `failure`, and sees the final state through the runs API. With two executors
+(act and mock) on the classpath, startup fails.
 
-### Phase 8: Fault injection and rate limits
+### Phase 9: Fault injection and rate limits
 
 - Admin API fault injection (status codes, latency) on request patterns.
 - `GET /rate_limit`, rate-limit headers, and the admin API's rate-limit simulation and reset.
@@ -790,16 +805,6 @@ the run stays `queued`. With two executors, startup fails.
 
 **Done when:** a client's retry behaviour can be driven deterministically from a test, and a
 client gets GitHub's rate-limit responses when the admin API exhausts its quota.
-
-### Phase 9: executor-act
-
-- act in a container, event payload and environment, per-run `GITHUB_TOKEN`.
-- Action resolution from hubstitute's git server, including stand-in actions.
-- Parsing act's output into job and step transitions and logs. Cancellation.
-
-**Done when:** a tiny workflow that checks out its repository, runs a local stand-in action, and
-calls the hubstitute API with `GITHUB_TOKEN` completes with the right conclusion and logs. A
-failing step produces `failure`.
 
 ### Phase 10: Packaging for local environments
 
