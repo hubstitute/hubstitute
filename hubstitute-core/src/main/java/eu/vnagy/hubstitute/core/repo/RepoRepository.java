@@ -51,6 +51,26 @@ public class RepoRepository {
     database.update(Repo.class).set("pushedAt", pushedAt).where().idEq(id).update();
   }
 
+  /**
+   * Counts the repository's issue number up and returns the new number. The update locks the
+   * repository's row until the transaction ends, so concurrent issues get distinct numbers. Like
+   * {@link #setPushedAt}, it doesn't count as a change to the repository's metadata.
+   */
+  public int nextIssueNumber(long id) {
+    database
+        .update(Repo.class)
+        .setRaw("lastIssueNumber = lastIssueNumber + 1")
+        .where()
+        .idEq(id)
+        .update();
+    return database
+        .find(Repo.class)
+        .select("lastIssueNumber")
+        .where()
+        .idEq(id)
+        .<Integer>findSingleAttribute();
+  }
+
   public void save(Repo repo) {
     database.save(repo);
   }

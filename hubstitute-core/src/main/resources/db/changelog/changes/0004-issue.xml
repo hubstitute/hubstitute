@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- Issue numbers: one sequence per repository, shared with pull requests (DESIGN.md §12). -->
+  <changeSet id="0004-repository-last-issue-number" author="vilmos.nagy">
+    <addColumn tableName="repository">
+      <column name="last_issue_number" type="integer" defaultValueNumeric="0">
+        <constraints nullable="false"/>
+      </column>
+    </addColumn>
+  </changeSet>
+
+  <!-- Issues and their comments go away with their repository. -->
+  <changeSet id="0004-issue" author="vilmos.nagy">
+    <createTable tableName="issue">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_issue" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="repository_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_issue_repository_id"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+      <column name="number" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="title" type="varchar(256)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="body" type="varchar(65536)"/>
+      <column name="user_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_issue_user_id" references="account(id)"/>
+      </column>
+      <column name="state" type="varchar(10)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="state_reason" type="varchar(20)"/>
+      <column name="closed_at" type="timestamp with time zone"/>
+      <column name="closed_by_id" type="bigint">
+        <constraints foreignKeyName="fk_issue_closed_by_id" references="account(id)"/>
+      </column>
+      <column name="comment_count" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="issue" columnNames="repository_id, number"
+        constraintName="uq_issue_repository_id_number"/>
+    <createIndex tableName="issue" indexName="ix_issue_user_id">
+      <column name="user_id"/>
+    </createIndex>
+    <createIndex tableName="issue" indexName="ix_issue_closed_by_id">
+      <column name="closed_by_id"/>
+    </createIndex>
+
+    <createTable tableName="issue_assignee">
+      <column name="issue_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_issue_assignee_issue_id"
+            references="issue(id)" deleteCascade="true"/>
+      </column>
+      <column name="account_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_issue_assignee_account_id" references="account(id)"/>
+      </column>
+    </createTable>
+    <addPrimaryKey tableName="issue_assignee" columnNames="issue_id, account_id"
+        constraintName="pk_issue_assignee"/>
+    <createIndex tableName="issue_assignee" indexName="ix_issue_assignee_account_id">
+      <column name="account_id"/>
+    </createIndex>
+
+    <createTable tableName="issue_comment">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_issue_comment" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="issue_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_issue_comment_issue_id"
+            references="issue(id)" deleteCascade="true"/>
+      </column>
+      <column name="user_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_issue_comment_user_id" references="account(id)"/>
+      </column>
+      <column name="body" type="varchar(65536)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <createIndex tableName="issue_comment" indexName="ix_issue_comment_issue_id">
+      <column name="issue_id"/>
+    </createIndex>
+    <createIndex tableName="issue_comment" indexName="ix_issue_comment_user_id">
+      <column name="user_id"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

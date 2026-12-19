@@ -4,12 +4,12 @@ A clean-room, self-hostable emulator of the GitHub REST API. It keeps real state
 organisations, repositories with real git storage, issues, pull requests, workflow runs) and
 survives restarts. Point a GitHub client at it, and test or develop without github.com.
 
-> **Status:** early development. Phase 4 is done: users come from an OIDC provider, site admins
+> **Status:** early development. Phase 5 is done: users come from an OIDC provider, site admins
 > create users, organisations and tokens over GitHub Enterprise Server's admin endpoints, and
 > GitHub clients work with those tokens for users, organisation memberships and repositories.
 > Repositories are real git repositories: clone and push over HTTP, or change them through the
-> Contents and Git Data APIs, and compare branches. See [DESIGN.md](DESIGN.md) for the design and
-> the implementation phases.
+> Contents and Git Data APIs, and compare branches. Repositories have issues and issue comments.
+> See [DESIGN.md](DESIGN.md) for the design and the implementation phases.
 
 ## Why
 
@@ -92,6 +92,14 @@ The Contents API commits too, and both ways see the same repository:
 curl -X PUT -H "Authorization: token $PAT" localhost:8080/repos/octo-org/example-repo/contents/hello.txt \
   -d "{\"message\": \"Say hello\", \"content\": \"$(printf 'Hello\n' | base64)\"}"
 git pull http://x-access-token:$PAT@localhost:8080/octo-org/example-repo.git main
+```
+
+Issues and their comments work as on GitHub:
+
+```bash
+curl -H "Authorization: token $PAT" localhost:8080/repos/octo-org/example-repo/issues -d '{"title": "Found a bug"}'
+curl -H "Authorization: token $PAT" localhost:8080/repos/octo-org/example-repo/issues/1/comments -d '{"body": "Me too"}'
+curl -X PATCH -H "Authorization: token $PAT" localhost:8080/repos/octo-org/example-repo/issues/1 -d '{"state": "closed"}'
 ```
 
 hubstitute is configured with Spring Boot properties or environment variables:

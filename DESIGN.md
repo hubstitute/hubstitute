@@ -1,6 +1,6 @@
 # hubstitute: Design Document
 
-Status: **phases 0–4 implemented** (§12). This document records the decisions taken so far, the
+Status: **phases 0–5 implemented** (§12). This document records the decisions taken so far, the
 reasoning behind them, the open questions, and the implementation phases.
 
 ## 1. What hubstitute is
@@ -162,7 +162,9 @@ and JDBC calls underneath, and virtual threads make that cheap.
   GitHub sends. These are the ones with `empty-object` (matches every object, e.g. a commit's
   `author`) or `repository-rule-violation-error` (a `basic-error` with an optional `metadata`, e.g.
   the Contents API's `409`) as an alternative. Path parameters marked `x-multi-segment` (a file's
-  path, a ref) may span several segments. Where an operation's error schema allows only `message`
+  path, a ref) may span several segments. An `allOf` is checked as the one schema it stands for
+  (the validator's `resolveCombinators`): checked part by part, every property of one part would
+  count as additional to the others (`issues/update`'s answer). Where an operation's error schema allows only `message`
   and `documentation_url` (`DELETE /repos/{owner}/{repo}`'s `403`), the body has no `status`;
   where it has no body (`git/delete-ref`'s `422`), there is none.
 - **Serialisation** uses only the Jackson modules Spring configures
@@ -213,7 +215,7 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Contents | `GET`/`PUT`/`DELETE /repos/{owner}/{repo}/contents/{path}` |
 | Git Data | blobs, trees, commits: create and get. Refs: get, list, create, update, delete (and the older `GET …/git/refs[/{ref}]`). |
 | Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
-| Issues | create, get, list, update (including close), comments: create and list |
+| Issues | create, get, list, update (including close). Comments: create, list (per issue and repository-wide), get, update, delete |
 | Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
 | Actions | workflows: list, get (by ID or file name). Dispatch. Runs: list (repo-wide and per workflow, with filters), get, cancel. Jobs, logs. |
 
@@ -367,6 +369,44 @@ ends. It's scoped to the run's repository.
 - Not modelled, so constant: forks, stars, watchers, topics, languages, licences, Pages, `size`
   (0). Branches are never protected; commits are never verified.
 - Branches are listed by name; tags too (GitHub's order isn't documented).
+
+### Issues (v1)
+
+- **Access.** Anyone who may read a repository may read its issues and comments. Anyone
+  authenticated who may read it may open issues and comment (`401` without credentials). The
+  author of an issue or comment may change it (and delete a comment), and so may everyone with
+  push access; others get `403` (`Must have push access to Repository.`, ours). hubstitute has no
+  triage role, so push access is what GitHub's triage permission needs. A repository with
+  `has_issues: false` answers `410 Issues are disabled for this repo`; an archived one is
+  read-only (`403`).
+- **Numbers** come from a per-repository counter on the repository row (`last_issue_number`),
+  counted up by an update statement, which serialises concurrent creators on the row's lock.
+  Pull requests will share it. It doesn't count as a change to the repository (like `pushed_at`).
+- **Assignees** need push access to the repository, as on GitHub; an unknown or unassignable login
+  is a `422`. As GitHub documents, a caller without push access can't set assignees, milestones or
+  labels: they're silently dropped.
+- **Not modelled yet** (§13): milestones, labels, issue types, sub-issues, locking, reactions,
+  pinned comments, events and the timeline. Asking for a milestone, a label, a type or a parent
+  issue is a `422` (there are none to find); an empty label list is fine, since clients such as
+  `hub4j/github-api` always send one. `status` and `issue_field_values` are ignored, as GitHub
+  documents for repositories without them. List filters on milestones, labels, types and issue
+  fields match nothing (`none` matches everything). Reactions are always zero.
+- **State.** Closing records `closed_at`, `closed_by` and `state_reason` (`completed` unless
+  given); reopening clears them, with `state_reason` `reopened`. As GitHub documents,
+  `state_reason` counts only when the state changes. A reason that contradicts the new state is a
+  `422`.
+- **Listing** filters on state, creator, assignee (`none`, `*` or a login), `mentioned` (an
+  `@login` in the body or a comment, case-insensitively) and `since` (`updated_at`), and sorts by
+  creation, update or comment count, ties by number. Invalid `state`, `sort`, `direction` or
+  `since` values are a `422`; an unknown user in a filter matches nothing. Comments are listed
+  oldest first; repository-wide, `direction` counts only with `sort`, as GitHub documents.
+- **Counts.** An issue's comment count is kept on the issue and changed by update statements, so
+  that commenting never conflicts with a concurrent change to the issue; a new or deleted comment
+  also counts as an update of the issue (`updated_at`). The repository's `open_issues_count` is
+  real.
+- `author_association` is `OWNER` for the repository's owner, `MEMBER` for members of the owning
+  organisation, `NONE` otherwise: there are no collaborators, and contributors aren't tracked.
+- Issues and comments are deleted with their repository (foreign keys with `ON DELETE CASCADE`).
 
 ## 6. Persistence
 
@@ -715,6 +755,10 @@ is the "done when".
 
 **Done when:** these endpoints work through a real client, including list filters and pagination
 with `Link` headers.
+
+**Status:** done. The rules are in §5 ("Issues (v1)"). Besides create and list, comments can be
+read, edited and deleted, which `hub4j/github-api` needs for its comment objects.
+`IssuesClientTest` is the "done when".
 
 ### Phase 6: Pull requests
 

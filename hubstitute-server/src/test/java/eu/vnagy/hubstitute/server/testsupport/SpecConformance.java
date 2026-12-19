@@ -222,8 +222,11 @@ public final class SpecConformance {
     ObjectNode root = (ObjectNode) JSON.readTree(spec);
     root.putArray("servers").addObject().put("url", "http://localhost");
     overlappingOneOfsAsAnyOf(root);
+    // An allOf is checked as the one schema it stands for: checked part by part, the validator
+    // refuses every property of one part as "additional" to the others (issues/update's answer).
     OpenApiInteractionValidator validator =
         OpenApiInteractionValidator.createForInlineApiSpecification(root.toString())
+            .withResolveCombinators(true)
             .withLevelResolver(
                 LevelResolver.create()
                     .withLevel("validation.response.status.unknown", ValidationReport.Level.IGNORE)

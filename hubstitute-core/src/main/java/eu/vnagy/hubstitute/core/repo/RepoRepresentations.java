@@ -23,6 +23,7 @@ import eu.vnagy.hubstitute.core.github.model.ShortBranch;
 import eu.vnagy.hubstitute.core.github.model.ShortBranchCommit;
 import eu.vnagy.hubstitute.core.github.model.Tag;
 import eu.vnagy.hubstitute.core.github.model.Verification;
+import eu.vnagy.hubstitute.core.issue.IssueRepository;
 import java.net.URI;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -30,9 +31,9 @@ import org.springframework.stereotype.Component;
 /**
  * Turns repositories, branches and tags into GitHub's representations.
  *
- * <p>What hubstitute doesn't model is constant: no forks, stars, watchers, languages, licences,
- * topics or Pages; {@code size} is 0. Branches are never protected. Commits are never verified
- * (hubstitute doesn't check signatures).
+ * <p>{@code open_issues_count} counts the open issues. What hubstitute doesn't model is constant:
+ * no forks, stars, watchers, languages, licences, topics or Pages; {@code size} is 0. Branches are
+ * never protected. Commits are never verified (hubstitute doesn't check signatures).
  */
 @Component
 public class RepoRepresentations {
@@ -40,11 +41,14 @@ public class RepoRepresentations {
   private final ApiUrls urls;
   private final UserRepresentations users;
   private final GitIdentities identities;
+  private final IssueRepository issues;
 
-  public RepoRepresentations(ApiUrls urls, UserRepresentations users, GitIdentities identities) {
+  public RepoRepresentations(
+      ApiUrls urls, UserRepresentations users, GitIdentities identities, IssueRepository issues) {
     this.urls = urls;
     this.users = users;
     this.identities = identities;
+    this.issues = issues;
   }
 
   /**
@@ -59,6 +63,7 @@ public class RepoRepresentations {
     String full = repo.getFullName();
     String api = "/repos/" + full;
     String host = urls.htmlUri("/").getHost();
+    int openIssues = issues.countOpen(repo);
     return new FullRepository(
         repo.getId(),
         NodeIds.of("Repository", repo.getId()),
@@ -118,7 +123,7 @@ public class RepoRepresentations {
         0,
         0,
         defaultBranch,
-        0,
+        openIssues,
         repo.isTemplate(),
         List.of(),
         repo.isHasIssues(),
@@ -157,7 +162,7 @@ public class RepoRepresentations {
         null,
         0,
         null,
-        0,
+        openIssues,
         0,
         true,
         null,

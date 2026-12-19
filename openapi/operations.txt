@@ -35,3 +35,13 @@ git/list-matching-refs
 git/create-ref
 git/update-ref
 git/delete-ref
+issues/list-for-repo
+issues/create
+issues/get
+issues/update
+issues/list-comments
+issues/create-comment
+issues/list-comments-for-repo
+issues/get-comment
+issues/update-comment
+issues/delete-comment
