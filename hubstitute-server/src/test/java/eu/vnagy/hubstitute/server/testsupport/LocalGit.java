@@ -95,6 +95,39 @@ public final class LocalGit implements AutoCloseable {
     }
   }
 
+  /** Something done to the working copy before a commit. */
+  @FunctionalInterface
+  public interface Changes {
+    void apply(Path directory) throws IOException;
+  }
+
+  /**
+   * Applies {@code changes} to the working copy (new, changed, deleted or moved files) and commits
+   * all of them. Returns the commit's SHA.
+   */
+  public String commitChanges(String message, Changes changes) {
+    try {
+      changes.apply(directory);
+      git.add().addFilepattern(".").call();
+      git.add().setUpdate(true).addFilepattern(".").call();
+      return git.commit()
+          .setMessage(message)
+          .setAuthor(AUTHOR)
+          .setCommitter(AUTHOR)
+          .setSign(false)
+          .call()
+          .name();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } catch (GitAPIException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  public void checkout(String branch) throws GitAPIException {
+    git.checkout().setName(branch).call();
+  }
+
   /** Creates a branch at the current commit and switches to it. */
   public void checkoutNewBranch(String name) throws GitAPIException {
     git.checkout().setCreateBranch(true).setName(name).call();

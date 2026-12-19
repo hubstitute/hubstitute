@@ -12,6 +12,10 @@ spring:
       add-mappings: false
   # The database comes from spring.datasource.* (e.g. SPRING_DATASOURCE_URL); PostgreSQL is
   # the primary database (DESIGN.md §6).
+  jackson:
+    # Only the modules Spring configures: responses must not depend on whatever Jackson modules
+    # happen to be on the classpath (in tests, a Kotlin module the identity provider brings).
+    find-and-add-modules: false
   liquibase:
     # Liquibase owns the schema, with XML changelogs in hubstitute-core.
     change-log: classpath:db/changelog/db.changelog-master.xml

@@ -2,6 +2,7 @@ package eu.vnagy.hubstitute.core.git;
 
 import eu.vnagy.hubstitute.core.auth.AccountAuthenticationToken;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
+import eu.vnagy.hubstitute.core.repo.GitIdentities;
 import eu.vnagy.hubstitute.core.repo.RepoPermission;
 import eu.vnagy.hubstitute.core.repo.Repos;
 import jakarta.servlet.FilterChain;
@@ -123,7 +124,8 @@ public class GitHttpFilter extends OncePerRequestFilter {
     AuthenticatedAccount caller = caller();
     long id = (Long) request.getAttribute(REPOSITORY_ID);
     ReceivePack pack = new ReceivePack(repository);
-    pack.setRefLogIdent(new PersonIdent(caller.login(), caller.login() + "@users.noreply"));
+    pack.setRefLogIdent(
+        new PersonIdent(caller.login(), GitIdentities.noreplyEmail(caller.login())));
     // GitHub's defaults, without branch protection: force pushes and deletions are allowed.
     pack.setAllowNonFastForwards(true);
     pack.setAllowDeletes(true);
@@ -137,20 +139,15 @@ public class GitHttpFilter extends OncePerRequestFilter {
    */
   private void afterPush(long id, Repository repository, Collection<ReceiveCommand> commands) {
     repos.pushed(id);
-    GitStorage.io(() -> {
-      if (repository.exactRef(Constants.HEAD).getObjectId() == null) {
-        commands.stream()
-            .filter(c -> c.getResult() == ReceiveCommand.Result.OK)
-            .map(ReceiveCommand::getRefName)
-            .filter(ref -> ref.startsWith(Constants.R_HEADS))
-            .findFirst()
-            .ifPresent(ref ->
-                GitStorage.io(() ->
-                    GitStorage.setDefaultBranch(
-                        repository, ref.substring(Constants.R_HEADS.length()))));
-      }
-      return null;
-    });
+    commands.stream()
+        .filter(c -> c.getResult() == ReceiveCommand.Result.OK)
+        .filter(c -> c.getRefName().startsWith(Constants.R_HEADS))
+        .findFirst()
+        .ifPresent(c ->
+            GitStorage.io(() -> {
+              GitStorage.adoptAsDefaultBranch(repository, c.getRefName());
+              return null;
+            }));
   }
 
   /** As GitHub: {@code 401} with a Basic challenge, so that git asks for credentials. */

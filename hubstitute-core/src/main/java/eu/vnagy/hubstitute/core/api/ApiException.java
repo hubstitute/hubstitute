@@ -42,6 +42,19 @@ public class ApiException extends RuntimeException {
   }
 
   /**
+   * A {@code 422} with a message of its own and no {@code errors}, as GitHub answers some invalid
+   * requests (e.g. {@code Reference already exists}). Like every {@code 422}, without {@code
+   * status}.
+   */
+  public static ApiException unprocessable(String message) {
+    return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, message, List.of(), false);
+  }
+
+  public static ApiException conflict(String message) {
+    return new ApiException(HttpStatus.CONFLICT, message);
+  }
+
+  /**
    * The same error, with only {@code message} and {@code documentation_url} in its body: for
    * responses whose schema in the description allows nothing else.
    */

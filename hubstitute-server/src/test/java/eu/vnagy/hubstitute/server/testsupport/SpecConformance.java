@@ -15,6 +15,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +48,13 @@ public final class SpecConformance {
       Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  /** Alternatives that overlap with others (see {@link #overlappingOneOfsAsAnyOf}). */
+  private static final Set<String> OVERLAPPING =
+      Set.of(
+          "#/components/schemas/empty-object",
+          "#/components/schemas/repository-rule-violation-error");
+
   private static final List<Operation> OPERATIONS =
       TRIMMED_SPECS.stream().flatMap(name -> operations(readSpec(name)).stream()).toList();
 
@@ -62,6 +70,7 @@ public final class SpecConformance {
       String method,
       String template,
       Pattern pattern,
+      boolean multiSegment,
       OpenApiInteractionValidator validator) {}
 
   private SpecConformance() {}
@@ -82,11 +91,18 @@ public final class SpecConformance {
       response.withContentType(contentType);
     }
     headers.forEach(response::withHeader);
+    // The validator matches each path parameter to one segment; GitHub's multi-segment ones
+    // (a file's path, a ref) may have several. The response doesn't depend on their values.
+    String validatedPath =
+        operation.get().multiSegment()
+            ? operation.get().template().replaceAll("\\{[^}/]+}", "x")
+            : path;
     ValidationReport report =
         operation
             .get()
             .validator()
-            .validateResponse(path, Request.Method.valueOf(method.toUpperCase()), response.build());
+            .validateResponse(
+                validatedPath, Request.Method.valueOf(method.toUpperCase()), response.build());
     if (report.hasErrors()) {
       synchronized (VIOLATIONS) {
         VIOLATIONS.add(
@@ -170,10 +186,16 @@ public final class SpecConformance {
   }
 
   /**
-   * GitHub's description has {@code oneOf}s whose alternatives overlap: {@code empty-object} allows
-   * any object, so a commit's {@code author} (a {@code simple-user} or {@code empty-object}) would
-   * match both, and so would {@code null} for a nullable one. Strict {@code oneOf} would refuse
-   * every value GitHub really sends, so these are checked as {@code anyOf}.
+   * GitHub's description has {@code oneOf}s whose alternatives overlap, so strict {@code oneOf}
+   * would refuse every value GitHub really sends. These are checked as {@code anyOf}:
+   *
+   * <ul>
+   *   <li>{@code empty-object} allows any object, so a commit's {@code author} (a {@code
+   *       simple-user} or {@code empty-object}) matches both, and so does {@code null} for a
+   *       nullable one.
+   *   <li>{@code repository-rule-violation-error} is a {@code basic-error} with an optional {@code
+   *       metadata}, so any error body matches both.
+   * </ul>
    */
   private static void overlappingOneOfsAsAnyOf(JsonNode node) {
     if (node instanceof ObjectNode object) {
@@ -181,11 +203,8 @@ public final class SpecConformance {
       if (oneOf != null
           && oneOf
               .valueStream()
-              .anyMatch(alternative ->
-                  alternative
-                      .path("$ref")
-                      .asString("")
-                      .equals("#/components/schemas/empty-object"))) {
+              .anyMatch(
+                  alternative -> OVERLAPPING.contains(alternative.path("$ref").asString("")))) {
         object.remove("oneOf");
         object.set("anyOf", oneOf);
       }
@@ -213,20 +232,53 @@ public final class SpecConformance {
     JsonNode paths = root.path("paths");
     List<Operation> operations = new ArrayList<>();
     for (Map.Entry<String, JsonNode> path : paths.properties()) {
-      String regex = Pattern.quote(path.getKey()).replaceAll("\\{[^}/]+}", "\\\\E[^/]+\\\\Q");
       for (Map.Entry<String, JsonNode> method : path.getValue().properties()) {
         if (HTTP_METHODS.contains(method.getKey())) {
+          Set<String> multiSegment =
+              multiSegmentParameters(root, path.getValue(), method.getValue());
+          String regex = Pattern.quote(path.getKey());
+          for (String name : multiSegment) {
+            regex = regex.replace("{" + name + "}", "\\E.+\\Q");
+          }
+          regex = regex.replaceAll("\\{[^}/]+}", "\\\\E[^/]+\\\\Q");
           operations.add(
               new Operation(
                   method.getValue().path("operationId").asString(),
                   method.getKey(),
                   path.getKey(),
                   Pattern.compile(regex),
+                  !multiSegment.isEmpty(),
                   validator));
         }
       }
     }
     return List.copyOf(operations);
+  }
+
+  /**
+   * The path parameters GitHub marks {@code x-multi-segment}: their values may contain slashes
+   * ({@code contents/{path}} with {@code docs/readme.md}).
+   */
+  private static Set<String> multiSegmentParameters(
+      JsonNode root, JsonNode pathItem, JsonNode operation) {
+    Set<String> names = new HashSet<>();
+    for (JsonNode parameters : List.of(pathItem.path("parameters"), operation.path("parameters"))) {
+      for (JsonNode parameter : parameters) {
+        JsonNode resolved = parameter;
+        String ref = parameter.path("$ref").asString("");
+        if (ref.startsWith("#/components/parameters/")) {
+          resolved =
+              root.path("components")
+                  .path("parameters")
+                  .path(ref.substring("#/components/parameters/".length()));
+        }
+        if (resolved.path("in").asString("").equals("path")
+            && resolved.path("x-multi-segment").asBoolean(false)) {
+          names.add(resolved.path("name").asString());
+        }
+      }
+    }
+    return names;
   }
 
   static Collection<String> exercised() {

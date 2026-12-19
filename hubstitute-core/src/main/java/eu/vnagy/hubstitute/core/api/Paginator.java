@@ -3,6 +3,7 @@ package eu.vnagy.hubstitute.core.api;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -28,8 +29,19 @@ public class Paginator {
   /** One page of {@code all}, with its {@code Link} header. */
   public <T> ResponseEntity<List<T>> page(
       List<T> all, String perPageParameter, String pageParameter, HttpServletRequest request) {
+    Page<T> page = slice(all, perPageParameter, pageParameter, request);
+    ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+    page.link().ifPresent(link -> response.header(HttpHeaders.LINK, link));
+    return response.body(page.items());
+  }
+
+  /** One page, and the {@code Link} header for it (if there's more than one page). */
+  public record Page<T>(List<T> items, Optional<String> link) {}
+
+  public <T> Page<T> slice(
+      List<T> all, String perPageParameter, String pageParameter, HttpServletRequest request) {
     int perPage = Math.min(positive(perPageParameter, DEFAULT_PER_PAGE), MAX_PER_PAGE);
-    int page = positive(pageParameter, 1);
+    int page = pageNumber(pageParameter);
     int lastPage = Math.max(1, (all.size() + perPage - 1) / perPage);
     long from = Math.min((long) (page - 1) * perPage, all.size());
     long to = Math.min(from + perPage, all.size());
@@ -48,11 +60,9 @@ public class Paginator {
     if (page > 1) {
       links.add(link(base, 1, "first"));
     }
-    ResponseEntity.BodyBuilder response = ResponseEntity.ok();
-    if (!links.isEmpty()) {
-      response.header(HttpHeaders.LINK, String.join(", ", links));
-    }
-    return response.body(all.subList((int) from, (int) to));
+    return new Page<>(
+        all.subList((int) from, (int) to),
+        links.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", links)));
   }
 
   private static String link(String base, int page, String rel) {
@@ -62,6 +72,11 @@ public class Paginator {
             .build()
             .toUriString();
     return "<" + url + ">; rel=\"" + rel + "\"";
+  }
+
+  /** The page a {@code page} parameter asks for: from 1, the first if it's not a number. */
+  public static int pageNumber(String pageParameter) {
+    return positive(pageParameter, 1);
   }
 
   private static int positive(String parameter, int fallback) {

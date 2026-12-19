@@ -3,7 +3,6 @@ package eu.vnagy.hubstitute.core.repo;
 import static eu.vnagy.hubstitute.core.account.UserRepresentations.timestamp;
 
 import eu.vnagy.hubstitute.core.account.Account;
-import eu.vnagy.hubstitute.core.account.AccountRepository;
 import eu.vnagy.hubstitute.core.account.UserRepresentations;
 import eu.vnagy.hubstitute.core.api.ApiUrls;
 import eu.vnagy.hubstitute.core.api.NodeIds;
@@ -40,12 +39,12 @@ public class RepoRepresentations {
 
   private final ApiUrls urls;
   private final UserRepresentations users;
-  private final AccountRepository accounts;
+  private final GitIdentities identities;
 
-  public RepoRepresentations(ApiUrls urls, UserRepresentations users, AccountRepository accounts) {
+  public RepoRepresentations(ApiUrls urls, UserRepresentations users, GitIdentities identities) {
     this.urls = urls;
     this.users = users;
-    this.accounts = accounts;
+    this.identities = identities;
   }
 
   /**
@@ -238,7 +237,7 @@ public class RepoRepresentations {
             0,
             new CommitCommitTree(
                 commit.treeSha(), urls.apiUri(api + "/git/trees/" + commit.treeSha())),
-            new Verification(false, "unsigned", null, null, null)),
+            new Verification(false, verificationReason(commit), null, commit.signature(), null)),
         user(commit.author()),
         user(commit.committer()),
         commit.parents().stream()
@@ -252,13 +251,21 @@ public class RepoRepresentations {
         null);
   }
 
+  /**
+   * hubstitute verifies no signatures: unsigned commits are {@code unsigned}, signed ones signed
+   * with a key nobody registered ({@code unknown_key}), as GitHub's reasons say.
+   */
+  public static String verificationReason(GitStorage.Commit commit) {
+    return commit.signature() == null ? "unsigned" : "unknown_key";
+  }
+
   private ShortBranchCommit commitReference(Repo repo, String sha) {
     return new ShortBranchCommit(
         sha, urls.apiUri("/repos/" + repo.getFullName() + "/commits/" + sha));
   }
 
   private CommitAuthor user(GitStorage.Person person) {
-    return accounts.findUserByEmail(person.email()).map(users::nonNullSimpleUser).orElse(null);
+    return identities.user(person.email()).map(users::nonNullSimpleUser).orElse(null);
   }
 
   private static NullableGitUser gitUser(GitStorage.Person person) {

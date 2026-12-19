@@ -2,7 +2,9 @@ package eu.vnagy.hubstitute.core.api;
 
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriUtils;
 
 /**
  * Builds the URLs that go into responses, from {@code hubstitute.external-url}.
@@ -26,6 +28,19 @@ public class ApiUrls {
 
   public URI apiUri(String path) {
     return URI.create(api(path));
+  }
+
+  /**
+   * Encodes a file path, ref name or other text from git for a URL path, keeping its slashes:
+   * {@code docs/read me.md} is {@code docs/read%20me.md}.
+   */
+  public static String encode(String path) {
+    return UriUtils.encodePath(path, StandardCharsets.UTF_8);
+  }
+
+  /** The same, for a query parameter's value. */
+  public static String encodeQuery(String value) {
+    return UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8);
   }
 
   /** A web (HTML) URL. */

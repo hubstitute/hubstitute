@@ -151,6 +151,9 @@
                             <inputSpec>${hubstitute.openapi.trimmed}</inputSpec>
                             <generatorName>spring</generatorName>
                             <modelPackage>eu.vnagy.hubstitute.core.github.model</modelPackage>
+                            <!-- repos/get-content answers a oneOf whose directory alternative is an
+                                 array, which can't be a member of the generated interface. -->
+                            <schemaMappings>content-directory=java.util.List</schemaMappings>
                             <generateApis>false</generateApis>
                             <generateApiTests>false</generateApiTests>
                             <generateApiDocumentation>false</generateApiDocumentation>

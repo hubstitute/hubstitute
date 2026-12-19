@@ -63,29 +63,51 @@ public class GitStorage {
 
   public record Person(String name, String email, Instant when) {}
 
+  /**
+   * A commit.
+   *
+   * @param signature its {@code gpgsig}, or {@code null}
+   */
   public record Commit(
       String sha,
       String treeSha,
       List<String> parents,
       Person author,
       Person committer,
-      String message) {}
+      String message,
+      String signature) {}
 
   /** What a new repository's first commit says. */
   public record InitialCommit(String path, String content, String message, Person author) {}
 
   /** Something git does that may fail with an {@link IOException}. */
   @FunctionalInterface
-  interface IoAction<T> {
+  public interface IoAction<T> {
     T run() throws IOException;
   }
 
-  static <T> T io(IoAction<T> action) {
+  /** Runs {@code action}; git failing is an {@link UncheckedIOException}. */
+  public static <T> T io(IoAction<T> action) {
     try {
       return action.run();
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /** Something done with an open repository. */
+  @FunctionalInterface
+  public interface RepositoryAction<T> {
+    T run(Repository repository) throws IOException;
+  }
+
+  /** Runs {@code action} on the opened repository, and closes it. */
+  public <T> T with(long repositoryId, RepositoryAction<T> action) {
+    return io(() -> {
+      try (Repository repository = open(repositoryId)) {
+        return action.run(repository);
+      }
+    });
   }
 
   public Path directory(long repositoryId) {
@@ -185,11 +207,16 @@ public class GitStorage {
 
   /** The branch {@code HEAD} names, whether or not it exists yet. */
   public String defaultBranch(long repositoryId) {
-    return io(() -> {
-      try (Repository repository = open(repositoryId)) {
-        return Repository.shortenRefName(repository.exactRef(Constants.HEAD).getTarget().getName());
-      }
-    });
+    return with(repositoryId, GitStorage::defaultBranch);
+  }
+
+  public static String defaultBranch(Repository repository) throws IOException {
+    return Repository.shortenRefName(repository.exactRef(Constants.HEAD).getTarget().getName());
+  }
+
+  /** Whether the repository has no branches: GitHub calls such a repository empty. */
+  public static boolean isEmpty(Repository repository) throws IOException {
+    return repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS).isEmpty();
   }
 
   /** Points {@code HEAD} at another branch. Doesn't check that the branch exists. */
@@ -204,6 +231,18 @@ public class GitStorage {
   static RefUpdate.Result setDefaultBranch(Repository repository, String branch)
       throws IOException {
     return repository.updateRef(Constants.HEAD).link(Constants.R_HEADS + branch);
+  }
+
+  /**
+   * After {@code ref} was created: if it's a branch and the default branch doesn't exist, {@code
+   * ref} becomes the default branch. GitHub does the same for the first branch of an empty
+   * repository.
+   */
+  public static void adoptAsDefaultBranch(Repository repository, String ref) throws IOException {
+    if (ref.startsWith(Constants.R_HEADS)
+        && repository.exactRef(Constants.HEAD).getObjectId() == null) {
+      setDefaultBranch(repository, ref.substring(Constants.R_HEADS.length()));
+    }
   }
 
   /** All branches, by name. */
@@ -250,27 +289,34 @@ public class GitStorage {
     return io(() -> {
       try (Repository repository = open(repositoryId);
           RevWalk walk = new RevWalk(repository)) {
-        RevCommit commit = walk.parseCommit(ObjectId.fromString(sha));
-        List<String> parents = new ArrayList<>();
-        for (RevCommit parent : commit.getParents()) {
-          parents.add(parent.name());
-        }
-        return new Commit(
-            commit.name(),
-            commit.getTree().name(),
-            List.copyOf(parents),
-            person(commit.getAuthorIdent()),
-            person(commit.getCommitterIdent()),
-            commit.getFullMessage());
+        return commit(walk.parseCommit(ObjectId.fromString(sha)));
       }
     });
+  }
+
+  /** A parsed commit, as a {@link Commit}. */
+  public static Commit commit(RevCommit commit) {
+    List<String> parents = new ArrayList<>();
+    for (RevCommit parent : commit.getParents()) {
+      parents.add(parent.name());
+    }
+    byte[] signature = commit.getRawGpgSignature();
+    return new Commit(
+        commit.name(),
+        commit.getTree().name(),
+        List.copyOf(parents),
+        person(commit.getAuthorIdent()),
+        person(commit.getCommitterIdent()),
+        commit.getFullMessage(),
+        signature == null ? null : new String(signature, StandardCharsets.UTF_8));
   }
 
   private static Person person(PersonIdent ident) {
     return new Person(ident.getName(), ident.getEmailAddress(), ident.getWhenAsInstant());
   }
 
-  private static PersonIdent ident(Person person) {
+  /** A git identity, in UTC. */
+  public static PersonIdent ident(Person person) {
     return new PersonIdent(person.name(), person.email(), person.when(), ZoneOffset.UTC);
   }
 }

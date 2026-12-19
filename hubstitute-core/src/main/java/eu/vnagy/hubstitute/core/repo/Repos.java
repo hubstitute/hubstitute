@@ -145,13 +145,7 @@ public class Repos {
             + "\n"
             + (repo.getDescription() == null ? "" : repo.getDescription() + "\n");
     return new GitStorage.InitialCommit(
-        "README.md",
-        content,
-        "Initial commit",
-        new GitStorage.Person(
-            creator.getName() != null ? creator.getName() : creator.getLogin(),
-            creator.getEmail() != null ? creator.getEmail() : creator.getLogin() + "@users.noreply",
-            Instant.now()));
+        "README.md", content, "Initial commit", GitIdentities.of(creator, Instant.now()));
   }
 
   /** A repository the caller may read; {@code 404} otherwise. */
@@ -167,6 +161,25 @@ public class Repos {
         .find(ownerLogin, name)
         .map(repo -> new Visible(repo, permission(repo, caller)))
         .filter(visible -> visible.permission() != RepoPermission.NONE);
+  }
+
+  /**
+   * A repository the caller may push to. Without credentials {@code 401}; with read access only
+   * {@code 403}; archived repositories are read-only.
+   */
+  @Transactional(readOnly = true)
+  public Visible requireWrite(String ownerLogin, String name, AuthenticatedAccount caller) {
+    Visible visible = get(ownerLogin, name, caller);
+    if (!visible.permission().atLeast(RepoPermission.WRITE)) {
+      if (caller == null) {
+        throw ApiException.requiresAuthentication();
+      }
+      throw ApiException.forbidden("Must have push access to Repository.");
+    }
+    if (visible.repo().isArchived()) {
+      throw ApiException.forbidden("Repository was archived so is read-only.");
+    }
+    return visible;
   }
 
   /** {@code PATCH /repos/{owner}/{repo}}: for admins. */

@@ -1,6 +1,6 @@
 # hubstitute: Design Document
 
-Status: **phases 0–3 implemented** (§12). This document records the decisions taken so far, the
+Status: **phases 0–4 implemented** (§12). This document records the decisions taken so far, the
 reasoning behind them, the open questions, and the implementation phases.
 
 ## 1. What hubstitute is
@@ -149,18 +149,24 @@ and JDBC calls underneath, and virtual threads make that cheap.
     mutable classes for immutability, at the price of long canonical constructors (a GitHub user
     has around 40 properties). Generated code isn't checked in, and it's excluded from coverage.
   - Controllers return the concrete member records (e.g. `PrivateUser` for `GET /user`), never
-    the `oneOf` interface. GitHub's spec doesn't mark some discriminators as required
+    the `oneOf` interface. Where a `oneOf` member is an array (`repos/get-content`'s directory),
+    the generator gets that schema mapped to `java.util.List`, so that the interface compiles. GitHub's spec doesn't mark some discriminators as required
     (`user_view_type`), so openapi-generator's `@JsonTypeInfo` on the interface can't be relied
     on; the concrete records serialise every property as the spec describes it.
   - Required but nullable properties are always written (`null`), the others only when set,
     as GitHub does.
 - **Response validation in tests.** In the test suite, every response hubstitute returns is
   validated against the spec's schema for that operation and status code. A schema violation
-  fails the test. One correction to the description, in the test's copy only: a `oneOf` with
-  `empty-object` as an alternative (e.g. a commit's `author`) is checked as `anyOf`, because
-  `empty-object` matches every object, so strict `oneOf` would refuse every value GitHub sends.
-  Where an operation's error schema allows only `message` and `documentation_url` (`DELETE
-  /repos/{owner}/{repo}`'s `403`), the body has no `status`.
+  fails the test. One correction to the description, in the test's copy only: a `oneOf` whose
+  alternatives overlap is checked as `anyOf`, because strict `oneOf` would refuse every value
+  GitHub sends. These are the ones with `empty-object` (matches every object, e.g. a commit's
+  `author`) or `repository-rule-violation-error` (a `basic-error` with an optional `metadata`, e.g.
+  the Contents API's `409`) as an alternative. Path parameters marked `x-multi-segment` (a file's
+  path, a ref) may span several segments. Where an operation's error schema allows only `message`
+  and `documentation_url` (`DELETE /repos/{owner}/{repo}`'s `403`), the body has no `status`;
+  where it has no body (`git/delete-ref`'s `422`), there is none.
+- **Serialisation** uses only the Jackson modules Spring configures
+  (`spring.jackson.find-and-add-modules: false`), so responses don't depend on the classpath.
 - **Operation coverage.** A test asserts that every implemented `operationId` is exercised by at
   least one test.
 - **API version.** hubstitute implements one behaviour: that of the vendored spec's version
@@ -205,7 +211,7 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Orgs | `GET /orgs/{org}`, org membership (minimal) |
 | Repositories | `POST /user/repos`, `POST /orgs/{org}/repos`, `GET`/`PATCH`/`DELETE /repos/{owner}/{repo}`, branches, tags |
 | Contents | `GET`/`PUT`/`DELETE /repos/{owner}/{repo}/contents/{path}` |
-| Git Data | blobs, trees, commits: create and get. Refs: get, list, create, update, delete. |
+| Git Data | blobs, trees, commits: create and get. Refs: get, list, create, update, delete (and the older `GET …/git/refs[/{ref}]`). |
 | Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
 | Issues | create, get, list, update (including close), comments: create and list |
 | Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
@@ -406,7 +412,8 @@ ends. It's scoped to the run's repository.
 - **Deletion** removes the row first, then deletes the directory after the commit. A startup
   sweep, before hubstitute takes requests, deletes the directories that have no row.
 - **Pushes** record `pushed_at`, a historical fact, with an update that doesn't touch
-  `updated_at` or the version.
+  `updated_at` or the version. Ref changes through the API (refs, the Contents API) count as
+  pushes.
 
 ## 7. Git
 
@@ -429,6 +436,47 @@ ends. It's scoped to the run's repository.
 - The Contents API and the Git Data API work on the same repositories, so changes made through
   the API and changes pushed over git are always consistent.
 - SSH transport: later.
+
+### Contents, Git Data and compare (v1)
+
+- **Access.** Reading needs read access (a `404` otherwise, §5). Writing needs push access:
+  without credentials `401`, with read access only `403` (`Must have push access to
+  Repository.`, ours); archived repositories are read-only (`403`).
+- **Objects** (blobs, trees, commits) are only ever added, so they can be created in any
+  repository, an empty one too. Unknown objects, and objects of another type, are `404`.
+  Contents are Base64, 60 characters a line, as GitHub's documented examples show.
+- **Trees** are built on `base_tree` (if given): an entry replaces what's at its path, a nested
+  path (`a/b/c.txt`) creates the directories, a tree entry replaces a whole directory, and `"sha":
+  null` deletes a path (deleting a path that doesn't exist is an error, as GitHub's documentation
+  says). An entry's `type` is optional but must match its `mode`. Submodule (`160000`) commits
+  aren't checked: they live in other repositories.
+- **Commits.** The author is the caller unless given, the committer the author; dates default to
+  now and are returned in UTC. A `signature` is stored as the commit's `gpgsig` but never
+  verified: `verification.reason` is `unknown_key` for signed commits, `unsigned` otherwise. The
+  caller's identity is their name (or login) and email address, or `{login}@users.noreply`; such
+  commits link back to the user.
+- **Refs** change by compare-and-swap (§6). `update-ref` only fast-forwards unless `force`
+  (`422 Update is not a fast forward`). New refs follow GitHub's rule (`refs/…` with at least two
+  slashes) and git's. As GitHub's documentation says, refs don't work in a repository without
+  branches (`409 Git Repository is empty.`). The older `GET …/git/refs[/{ref}]`, which GitHub
+  still serves and `hub4j/github-api` uses, answers the ref itself if it exists, or else the refs
+  that start with it.
+- **Contents.** `ref` is a branch, tag or commit SHA, the default branch if absent. A symlink to a
+  file in the repository is answered with that file (GitHub's documentation), other symlinks as
+  symlinks. A submodule's URL comes from `.gitmodules`; a gitlink without an entry there is a
+  `404`. `download_url` is always `null`: hubstitute serves no raw files, and the `raw`, `html` and
+  `object` media types aren't supported.
+- **Changes** through the Contents API are one commit each, by the caller unless a committer is
+  given, onto the branch with a compare-and-swap. An update needs the file's current blob SHA:
+  without it `422`, with another `409` (GitHub's messages). In an empty repository the first file
+  creates the branch, which becomes the default branch. A DELETE's parameters may also be query
+  parameters, as `hub4j/github-api` sends them.
+- **Compare** (`BASE...HEAD`, each optionally `OWNER:REF`, with the repository's own owner only:
+  hubstitute has no forks): the commits `head` has that `base` hasn't, oldest first, and the files
+  changed from their merge base to `head`, with renames detected. As GitHub's documentation says:
+  at most 250 commits without pagination, a page of them with it, and files (at most 300) on the
+  first page only. Binary files and pure renames have no `patch`. The `diff` and `patch` media
+  types aren't supported.
 
 ## 8. GitHub Actions
 
@@ -656,6 +704,9 @@ Repository counts on users and organisations are real now. `GitHostingTest` is t
 **Done when:** the classic "create blob → tree → commit → move ref" flow works through
 `hub4j/github-api`, the result can be cloned over git, and stale ref updates fail as they do on
 GitHub.
+
+**Status:** done. The rules are in §7 ("Contents, Git Data and compare (v1)"). `GitDataFlowTest`
+is the "done when".
 
 ### Phase 5: Issues and comments
 
