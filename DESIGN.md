@@ -190,7 +190,13 @@ and JDBC calls underneath, and virtual threads make that cheap.
     wrong type, or outside an enum, gets a `422` for that field.
   - Responses are always `application/json`, whatever the `Accept` header asks for.
   - Pagination with `per_page`/`page` and RFC 8288 `Link` headers.
-  - Rate-limit headers (`x-ratelimit-*`).
+  - Rate-limit headers (`x-ratelimit-*`) and `GET /rate_limit`, with GitHub's documented primary
+    limits, fixed until phase 9's simulation: they never run out and nothing is counted (`used`
+    is always 0). Core is 5000 an hour authenticated and 60 anonymous; search 30 and 10; graphql,
+    integration_manifest and code_search are answered too. Windows are whole hours, so `reset` is
+    the next full hour. Every response but the admin API's has the headers, with resource `core`
+    (`search` under `/search/`). The description's `rate-limit-overview` has no deprecated
+    top-level `rate`, so `GET /rate_limit` doesn't answer it.
   - `X-GitHub-Request-Id`, in GitHub's shape (five colon-separated hex groups), also put in
     the logging MDC.
   - ISO-8601 UTC timestamps.
@@ -1077,7 +1083,8 @@ releases it with `failure`, and sees the final state through the runs API. With 
 ### Phase 9: Fault injection and rate limits
 
 - Admin API fault injection (status codes, latency) on request patterns.
-- `GET /rate_limit`, rate-limit headers, and the admin API's rate-limit simulation and reset.
+- The admin API's rate-limit simulation and reset, with counting. (`GET /rate_limit` and the
+  headers, with fixed limits, came first: §4.)
 - Optionally, the request journal.
 
 **Done when:** a client's retry behaviour can be driven deterministically from a test, and a

@@ -122,3 +122,4 @@ apps/get-user-installation
 apps/create-installation-access-token
 apps/revoke-installation-access-token
 apps/list-repos-accessible-to-installation
+rate-limit/get
