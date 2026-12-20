@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- A run keeps the event that triggered it, as its webhook payload (DESIGN.md §8). -->
+  <changeSet id="0007-workflow-run-event-payload" author="vilmos.nagy">
+    <addColumn tableName="workflow_run">
+      <column name="event_payload" type="clob"/>
+    </addColumn>
+  </changeSet>
+
+</databaseChangeLog>

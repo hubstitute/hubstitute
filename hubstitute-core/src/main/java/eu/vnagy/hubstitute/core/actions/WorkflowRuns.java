@@ -2,6 +2,7 @@ package eu.vnagy.hubstitute.core.actions;
 
 import eu.vnagy.hubstitute.core.account.Account;
 import eu.vnagy.hubstitute.core.account.AccountRepository;
+import eu.vnagy.hubstitute.core.account.UserRepresentations;
 import eu.vnagy.hubstitute.core.actions.executor.Executor;
 import eu.vnagy.hubstitute.core.actions.executor.RunRequest;
 import eu.vnagy.hubstitute.core.api.ApiException;
@@ -10,6 +11,8 @@ import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
 import eu.vnagy.hubstitute.core.git.GitStorage;
 import eu.vnagy.hubstitute.core.repo.Repo;
+import eu.vnagy.hubstitute.core.repo.RepoPermission;
+import eu.vnagy.hubstitute.core.repo.RepoRepresentations;
 import eu.vnagy.hubstitute.core.repo.Repos;
 import eu.vnagy.hubstitute.core.token.Tokens;
 import java.time.Instant;
@@ -18,6 +21,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +87,9 @@ public class WorkflowRuns {
   private final RunProgress progress;
   private final ExecutorRegistry executors;
   private final HubstituteProperties properties;
+  private final RepoRepresentations repoRepresentations;
+  private final UserRepresentations users;
+  private final JsonMapper jsonMapper;
 
   public WorkflowRuns(
       Repos repos,
@@ -92,7 +100,10 @@ public class WorkflowRuns {
       Tokens tokens,
       RunProgress progress,
       ExecutorRegistry executors,
-      HubstituteProperties properties) {
+      HubstituteProperties properties,
+      RepoRepresentations repoRepresentations,
+      UserRepresentations users,
+      JsonMapper jsonMapper) {
     this.repos = repos;
     this.workflows = workflows;
     this.rows = rows;
@@ -102,6 +113,9 @@ public class WorkflowRuns {
     this.progress = progress;
     this.executors = executors;
     this.properties = properties;
+    this.repoRepresentations = repoRepresentations;
+    this.users = users;
+    this.jsonMapper = jsonMapper;
   }
 
   /** A run's head commit, as {@code head_commit} has it. */
@@ -170,16 +184,88 @@ public class WorkflowRuns {
     Map<String, String> inputs = inputs(file, body.path("inputs"));
     Account actor =
         accounts.findById(caller.id()).orElseThrow(ApiException::requiresAuthentication);
+    ObjectNode payload = JSON.createObjectNode();
+    payload.set("inputs", JSON.valueToTree(inputs));
+    payload.put("ref", head.ref());
+    payload.put("workflow", workflow.getPath());
+    return create(workflow, file, content, WorkflowFile.DISPATCH, head, actor, inputs, payload);
+  }
+
+  /**
+   * Starts the runs an event triggers (DESIGN.md §8): of the workflows on the default branch's
+   * latest commit whose {@code on} has the event and its activity type ({@code action}). Events
+   * whose workflows' {@code types} default to some types only name them in {@code defaultTypes};
+   * {@code null} stands for all.
+   *
+   * @param payload the event's webhook payload, without {@code repository} and {@code sender}
+   */
+  @Transactional
+  public List<WorkflowRun> trigger(
+      Repo repo,
+      String event,
+      String action,
+      Collection<String> defaultTypes,
+      long actorId,
+      ObjectNode payload) {
+    Optional<Head> head = defaultHead(repo);
+    if (head.isEmpty()) {
+      return List.of();
+    }
+    Map<String, String> files = workflows.files(repo.getId(), head.get().sha()).orElseThrow();
+    Account actor = accounts.findById(actorId).orElseThrow();
+    List<WorkflowRun> runs = new ArrayList<>();
+    for (Workflows.Known known : workflows.all(repo)) {
+      String content = files.get(known.workflow().getPath());
+      if (content == null) {
+        continue;
+      }
+      WorkflowFile file = WorkflowFile.parse(known.workflow().getPath(), content);
+      if (file.triggeredBy(event, action, defaultTypes)) {
+        runs.add(
+            create(
+                known.workflow(),
+                file,
+                content,
+                event,
+                head.get(),
+                actor,
+                Map.of(),
+                payload.deepCopy()));
+      }
+    }
+    return runs;
+  }
+
+  /** A new {@code queued} run, handed to the executor (if any) once it's committed. */
+  private WorkflowRun create(
+      Workflow workflow,
+      WorkflowFile file,
+      String content,
+      String event,
+      Head head,
+      Account actor,
+      Map<String, String> inputs,
+      ObjectNode payload) {
+    Repo repo = workflow.getRepository();
+    payload.set(
+        "repository",
+        jsonMapper.valueToTree(
+            repoRepresentations.repository(
+                new Repos.Visible(repo, RepoPermission.READ),
+                storage.defaultBranch(repo.getId()),
+                false)));
+    payload.set("sender", jsonMapper.valueToTree(users.simpleUser(actor)));
     WorkflowRun run =
         new WorkflowRun(
             workflow,
             rows.nextRunNumber(workflow.getId()),
             file.name(),
-            "workflow_dispatch",
+            event,
             head.branch(),
             head.sha(),
             actor,
-            JSON.writeValueAsString(inputs));
+            JSON.writeValueAsString(inputs),
+            jsonMapper.writeValueAsString(payload));
     rows.save(run);
     long runId = run.getId();
     executors
@@ -193,6 +279,24 @@ public class WorkflowRuns {
                   }
                 }));
     return run;
+  }
+
+  /** The default branch and where it points; empty for a repository without commits. */
+  private Optional<Head> defaultHead(Repo repo) {
+    return storage.with(
+        repo.getId(),
+        repository -> {
+          Ref ref = repository.exactRef(Constants.HEAD);
+          if (ref == null || ref.getObjectId() == null) {
+            return Optional.empty();
+          }
+          String name = ref.getTarget().getName();
+          return Optional.of(
+              new Head(
+                  name,
+                  org.eclipse.jgit.lib.Repository.shortenRefName(name),
+                  ref.getObjectId().name()));
+        });
   }
 
   /** Gives a committed run to the executor, with a new {@code GITHUB_TOKEN}. */
@@ -459,22 +563,6 @@ public class WorkflowRuns {
     }
   }
 
-  /** The event payload of a {@code workflow_dispatch}, as GitHub's webhook has it (in part). */
-  static String dispatchPayload(WorkflowRun run, String ref) {
-    ObjectNode payload = JSON.createObjectNode();
-    payload.set("inputs", JSON.readTree(run.getInputs()));
-    payload.put("ref", ref);
-    payload.put("workflow", run.getWorkflow().getPath());
-    ObjectNode repository = payload.putObject("repository");
-    repository.put("id", run.getRepository().getId());
-    repository.put("name", run.getRepository().getName());
-    repository.put("full_name", run.getRepository().getFullName());
-    repository.put("private", run.getRepository().isPrivate());
-    repository.putObject("owner").put("login", run.getRepository().getOwner().getLogin());
-    payload.putObject("sender").put("login", run.getActor().getLogin());
-    return JSON.writeValueAsString(payload);
-  }
-
   /** The inputs of a run, as stored. */
   static Map<String, String> inputs(WorkflowRun run) {
     Map<String, String> inputs = new LinkedHashMap<>();
@@ -495,7 +583,7 @@ public class WorkflowRuns {
         run.getWorkflow().getPath(),
         workflow,
         run.getEvent(),
-        dispatchPayload(run, ref),
+        run.getEventPayload() == null ? "{}" : run.getEventPayload(),
         ref,
         run.getHeadSha(),
         inputs(run),

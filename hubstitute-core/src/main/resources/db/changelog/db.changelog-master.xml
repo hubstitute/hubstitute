@@ -15,5 +15,6 @@
   <include file="changes/0004-issue.xml" relativeToChangelogFile="true"/>
   <include file="changes/0005-pull-request.xml" relativeToChangelogFile="true"/>
   <include file="changes/0006-actions.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0007-workflow-triggers.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

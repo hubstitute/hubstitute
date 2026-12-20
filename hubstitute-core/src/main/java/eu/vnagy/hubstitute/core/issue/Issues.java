@@ -19,10 +19,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,18 +49,21 @@ public class Issues {
   private final IssueRepository issues;
   private final AccountRepository accounts;
   private final PullRequests pullRequests;
+  private final ApplicationEventPublisher events;
 
   public Issues(
       Repos repos,
       RepoRepository repoRows,
       IssueRepository issues,
       AccountRepository accounts,
-      PullRequests pullRequests) {
+      PullRequests pullRequests,
+      ApplicationEventPublisher events) {
     this.repos = repos;
     this.repoRows = repoRows;
     this.issues = issues;
     this.accounts = accounts;
     this.pullRequests = pullRequests;
+    this.events = events;
   }
 
   /**
@@ -166,6 +171,7 @@ public class Issues {
     issue.setBody(req.body().value());
     issue.setAssignees(assignees);
     issues.save(issue);
+    issueActivity("opened", issue, Map.of(), caller);
     return issue;
   }
 
@@ -183,12 +189,16 @@ public class Issues {
     if (!triage && issue.getUser().getId() != caller.id()) {
       throw ApiException.forbidden("Must have push access to Repository.");
     }
-    if (req.title() != null) {
+    Map<String, String> changes = new LinkedHashMap<>();
+    if (req.title() != null && !req.title().equals(issue.getTitle())) {
+      changes.put("title", issue.getTitle());
       issue.setTitle(req.title());
     }
-    if (req.body().changes()) {
+    if (req.body().changes() && !Objects.equals(req.body().value(), issue.getBody())) {
+      changes.put("body", issue.getBody());
       issue.setBody(req.body().value());
     }
+    IssueState wasState = issue.getState();
     if (req.state() != null && req.state() != issue.getState()) {
       if (issue.getPullRequest() != null) {
         // A pull request has no state_reason.
@@ -212,7 +222,36 @@ public class Issues {
     } else {
       issues.save(issue);
     }
+    if (!changes.isEmpty()) {
+      issueActivity("edited", issue, changes, caller);
+    }
+    if (issue.getState() != wasState) {
+      issueActivity(
+          issue.getState() == IssueState.CLOSED ? "closed" : "reopened", issue, Map.of(), caller);
+    }
     return issue;
+  }
+
+  /**
+   * An {@code issues} event; not for pull requests, whose changes are {@code pull_request} events.
+   */
+  private void issueActivity(
+      String action, Issue issue, Map<String, String> changes, AuthenticatedAccount caller) {
+    if (issue.getPullRequest() == null) {
+      events.publishEvent(
+          new IssueActivity(IssueActivity.ISSUES, action, issue, null, changes, caller));
+    }
+  }
+
+  /** An {@code issue_comment} event: on issues and pull requests alike. */
+  private void commentActivity(
+      String action,
+      IssueComment comment,
+      Map<String, String> changes,
+      AuthenticatedAccount caller) {
+    events.publishEvent(
+        new IssueActivity(
+            IssueActivity.ISSUE_COMMENT, action, comment.getIssue(), comment, changes, caller));
   }
 
   /** {@code issues/list-comments}: oldest first. */
@@ -257,6 +296,7 @@ public class Issues {
     IssueComment comment = new IssueComment(issue, account(caller), body);
     issues.save(comment);
     issues.commentAdded(issue, comment.getCreatedAt());
+    commentActivity("created", comment, Map.of(), caller);
     return comment;
   }
 
@@ -266,8 +306,12 @@ public class Issues {
       String owner, String name, String id, AuthenticatedAccount caller, String body) {
     Repos.Visible visible = participating(owner, name, caller);
     IssueComment comment = changeableComment(visible, id, caller);
+    String was = comment.getBody();
     comment.setBody(body);
     issues.save(comment);
+    if (!body.equals(was)) {
+      commentActivity("edited", comment, Map.of("body", was), caller);
+    }
     return comment;
   }
 
@@ -278,6 +322,7 @@ public class Issues {
     IssueComment comment = changeableComment(visible, id, caller);
     issues.delete(comment);
     issues.commentDeleted(comment.getIssue(), Instant.now());
+    commentActivity("deleted", comment, Map.of(), caller);
   }
 
   /** A comment's body: required, not blank, at most 65536 characters. */

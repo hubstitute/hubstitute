@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -69,6 +70,9 @@ public class WorkflowRun {
   @Column(nullable = false, length = 65536)
   private String inputs;
 
+  /** The event, as GitHub's webhook payload has it (JSON); what the executor gets. */
+  @Lob private String eventPayload;
+
   @Column(nullable = false)
   private boolean cancelRequested;
 
@@ -91,7 +95,8 @@ public class WorkflowRun {
       String headBranch,
       String headSha,
       Account actor,
-      String inputs) {
+      String inputs,
+      String eventPayload) {
     this.repository = workflow.getRepository();
     this.workflow = workflow;
     this.runNumber = runNumber;
@@ -101,6 +106,7 @@ public class WorkflowRun {
     this.headSha = headSha;
     this.actor = actor;
     this.inputs = inputs;
+    this.eventPayload = eventPayload;
   }
 
   public Long getId() {
@@ -163,6 +169,10 @@ public class WorkflowRun {
 
   public String getInputs() {
     return inputs;
+  }
+
+  public String getEventPayload() {
+    return eventPayload;
   }
 
   public boolean isCancelRequested() {

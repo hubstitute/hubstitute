@@ -343,6 +343,7 @@ token like the others, with two differences:
   bots yet), so what a workflow creates is attributed to whoever dispatched it.
 - It's scoped to the run's repository: push (write) access there, whatever the actor's own
   rights, and read access to public repositories. Nothing else, and never site-admin rights.
+- As on GitHub, the events it causes trigger no workflows (§8).
 
 ### Authorisation (v1)
 
@@ -584,8 +585,8 @@ The domain model and API live in `hubstitute-core`. Executors never own state.
   attempts, head SHA and branch, event and actor.
 - **Jobs and steps** live under runs. Each has its own status, conclusion and timing.
 - **Logs** are stored per job.
-- **Triggers** in v1: `workflow_dispatch`, via the dispatch endpoint. Push and pull request
-  triggers come later.
+- **Triggers:** `workflow_dispatch`, via the dispatch endpoint, and the `issues` and
+  `issue_comment` events. Push and pull request triggers come later.
 - **Cancellation** goes through the API and is forwarded to the executor.
 
 ### Executor SPI
@@ -618,6 +619,18 @@ later extension. The SPI is designed so it can be added without changing executo
   there (`Unexpected inputs provided`), required ones without a default must be given, and
   defaults fill in the rest. As the vendored description documents, the answer is `200` with the
   new run's ID and URLs.
+- **Event triggers:** opening, editing (title or body), closing and reopening an issue are
+  `issues` events (`opened`, `edited`, `closed`, `reopened`); creating, editing and deleting a
+  comment, on an issue or a pull request, are `issue_comment` events. Pull requests' own changes
+  aren't `issues` events, as on GitHub. An event runs the workflows of the default branch's latest
+  commit whose `on` has it (string, list or map form) and whose `types` have its activity type
+  (without `types`, every type). The run is for the default branch at that commit, its actor is
+  whoever caused the event, and the executor gets GitHub's webhook payload: `action`, `issue` (as
+  the REST API returns it), `comment`, `changes` (for `edited`), `repository` and `sender`. A
+  dispatch's payload has `inputs`, `ref`, `workflow`, `repository` and `sender`. Runs are created
+  in the transaction of the change. What a workflow's `GITHUB_TOKEN` does triggers nothing (§5),
+  so workflows can't trigger themselves. Other activity types come with the features that cause
+  them.
 - **Runs** are numbered per workflow and have one attempt. The run's name and display title are
   the workflow's name. `status` filters on a status or a conclusion; `created` takes GitHub's
   date syntax (`>=`, `<`, `a..b`, a date standing for its whole UTC day). Runs have no check
