@@ -475,7 +475,11 @@ public class GitData {
       throws IOException {
     try {
       return Optional.ofNullable(repository.resolve(revision));
-    } catch (RevisionSyntaxException | AmbiguousObjectException | IncorrectObjectTypeException e) {
+    } catch (RevisionSyntaxException
+        | AmbiguousObjectException
+        | IncorrectObjectTypeException
+        | org.eclipse.jgit.errors.MissingObjectException e) {
+      // A full SHA parses without its object; peeling it (^{commit}) then finds it missing.
       return Optional.empty();
     }
   }

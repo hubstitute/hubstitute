@@ -5,7 +5,9 @@ import eu.vnagy.hubstitute.core.api.Paginator;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
 import eu.vnagy.hubstitute.core.gitdata.GitData;
+import eu.vnagy.hubstitute.core.github.model.Commit;
 import eu.vnagy.hubstitute.core.github.model.CommitComparison;
+import eu.vnagy.hubstitute.core.github.model.CommitStats;
 import eu.vnagy.hubstitute.core.github.model.DiffEntry;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import eu.vnagy.hubstitute.core.repo.RepoRepresentations;
@@ -23,9 +25,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code repos/compare-commits}. As GitHub's documentation describes: without {@code page} or
- * {@code per_page}, the last 250 commits; with them, a page of all commits, and the files on the
- * first page only. Always JSON: the {@code diff} and {@code patch} media types aren't supported.
+ * {@code repos/compare-commits} and {@code repos/get-commit}. As GitHub's documentation describes:
+ * without {@code page} or {@code per_page}, the last 250 commits; with them, a page of all commits,
+ * and the files on the first page only. Always JSON: the {@code diff} and {@code patch} media types
+ * aren't supported.
  */
 @RestController
 public class CompareController {
@@ -118,6 +121,50 @@ public class CompareController {
                     .map(file -> diffEntry(r, comparison.head().sha(), file))
                     .toList()
                 : List.of()));
+  }
+
+  /**
+   * {@code repos/get-commit}: the commit, by SHA, branch or tag (a ref of one path segment), with
+   * its files and stats from its first parent. Without {@code page} or {@code per_page}, the first
+   * 300 files; with them, a page of up to 3000. Always JSON, as for comparisons.
+   */
+  @GetMapping("/repos/{owner}/{repo}/commits/{ref}")
+  public ResponseEntity<Commit> commit(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @PathVariable String ref,
+      @RequestParam(name = "per_page", required = false) String perPage,
+      @RequestParam(name = "page", required = false) String page,
+      @AuthenticationPrincipal AuthenticatedAccount caller,
+      HttpServletRequest request) {
+    Repo r = repos.get(owner, repo, caller).repo();
+    Comparisons.CommitChanges changes = comparisons.commit(r.getId(), ref);
+    List<Comparisons.FileChange> files = changes.files();
+    ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+    if (perPage != null || page != null) {
+      Paginator.Page<Comparisons.FileChange> slice = paginator.slice(files, perPage, page, request);
+      slice.link().ifPresent(link -> response.header(HttpHeaders.LINK, link));
+      files = slice.items();
+    } else if (files.size() > Comparisons.MAX_FILES) {
+      files = files.subList(0, Comparisons.MAX_FILES);
+    }
+    int additions = changes.files().stream().mapToInt(Comparisons.FileChange::additions).sum();
+    int deletions = changes.files().stream().mapToInt(Comparisons.FileChange::deletions).sum();
+    String sha = changes.commit().sha();
+    Commit commit = representations.commit(r, changes.commit());
+    return response.body(
+        new Commit(
+            commit.url(),
+            commit.sha(),
+            commit.nodeId(),
+            commit.htmlUrl(),
+            commit.commentsUrl(),
+            commit.commit(),
+            commit.author(),
+            commit.committer(),
+            commit.parents(),
+            new CommitStats(additions, deletions, additions + deletions),
+            files.stream().map(file -> diffEntry(r, sha, file)).toList()));
   }
 
   private DiffEntry diffEntry(Repo repo, String headSha, Comparisons.FileChange file) {

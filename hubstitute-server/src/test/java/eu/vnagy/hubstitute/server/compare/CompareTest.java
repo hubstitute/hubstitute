@@ -155,6 +155,8 @@ class CompareTest extends IntegrationTest {
     assertGitHubError(api().get(repo + "/compare/main..feature", owner), 404, "Not Found");
     assertGitHubError(api().get(repo + "/compare/main...nothing", owner), 404, "Not Found");
     assertGitHubError(api().get(repo + "/compare/nothing...main", owner), 404, "Not Found");
+    String missing = "0123456789abcdef0123456789abcdef01234567";
+    assertGitHubError(api().get(repo + "/compare/main..." + missing, owner), 404, "Not Found");
   }
 
   @Test

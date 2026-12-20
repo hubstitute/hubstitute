@@ -222,7 +222,7 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Repositories | `POST`/`GET /user/repos`, `POST`/`GET /orgs/{org}/repos`, `GET`/`PATCH`/`DELETE /repos/{owner}/{repo}`, branches, tags |
 | Contents | `GET`/`PUT`/`DELETE /repos/{owner}/{repo}/contents/{path}` |
 | Git Data | blobs, trees, commits: create and get. Refs: get, list, create, update, delete (and the older `GET …/git/refs[/{ref}]`). |
-| Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
+| Commits and compare | `GET /repos/{owner}/{repo}/commits/{ref}`, `GET /repos/{owner}/{repo}/compare/{basehead}` |
 | Issues | create, get, list, update (including close). Comments: create, list (per issue and repository-wide), get, update, delete |
 | Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
 | Labels | the repository's: create, list, get, update, delete. On issues and pull requests: list, add, set, remove one, remove all |
@@ -678,6 +678,10 @@ permissions. Webhooks, events and app manifests aren't modelled.
   at most 250 commits without pagination, a page of them with it, and files (at most 300) on the
   first page only. Binary files and pure renames have no `patch`. The `diff` and `patch` media
   types aren't supported.
+- **A commit** (`GET …/commits/{ref}`, by SHA, short SHA, branch or tag): the commit, with the
+  files it changed from its first parent (from nothing for a root commit) and their stats. As
+  GitHub's documentation says: at most 300 files without pagination; with `page` or `per_page`,
+  a page of them, up to 3000. An unknown ref is a `422` (`No commit found for SHA: …`).
 
 ## 8. GitHub Actions
 

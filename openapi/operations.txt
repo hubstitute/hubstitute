@@ -26,6 +26,7 @@ repos/list-tags
 repos/get-content
 repos/create-or-update-file-contents
 repos/delete-file
+repos/get-commit
 repos/compare-commits
 git/create-blob
 git/get-blob

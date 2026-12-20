@@ -11,24 +11,32 @@ import java.util.List;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
+import org.eclipse.jgit.treewalk.AbstractTreeIterator;
+import org.eclipse.jgit.treewalk.CanonicalTreeParser;
+import org.eclipse.jgit.treewalk.EmptyTreeIterator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
  * Comparing two commits, as GitHub does: the commits {@code head} has that {@code base} hasn't
  * ({@code git log base..head}, oldest first), and the files changed between their merge base and
- * {@code head} (a "three-dot" diff), with renames detected.
+ * {@code head} (a "three-dot" diff), with renames detected. And what one commit changed, from its
+ * first parent.
  */
 @Service
 public class Comparisons {
 
   /** GitHub's limit for the files of one comparison. */
   public static final int MAX_FILES = 300;
+
+  /** GitHub's limit for the files of one commit, over all pages. */
+  public static final int MAX_COMMIT_FILES = 3000;
 
   private final GitStorage storage;
 
@@ -64,6 +72,45 @@ public class Comparisons {
       int additions,
       int deletions,
       String patch) {}
+
+  /**
+   * A commit and what it changed.
+   *
+   * @param files from its first parent, or from nothing for a root commit
+   */
+  public record CommitChanges(GitStorage.Commit commit, List<FileChange> files) {}
+
+  /**
+   * @param ref a branch, tag or commit SHA (abbreviated or not)
+   * @throws ApiException {@code 422}, as GitHub's, if it isn't a commit
+   */
+  public CommitChanges commit(long repositoryId, String ref) {
+    return storage.with(
+        repositoryId,
+        repository -> {
+          try (RevWalk walk = new RevWalk(repository)) {
+            ObjectId id =
+                GitData.resolve(repository, ref + "^{commit}")
+                    .orElseThrow(
+                        () -> ApiException.unprocessable("No commit found for SHA: " + ref));
+            RevCommit commit = walk.parseCommit(id);
+            AbstractTreeIterator before = new EmptyTreeIterator();
+            if (commit.getParentCount() > 0) {
+              CanonicalTreeParser parent = new CanonicalTreeParser();
+              try (ObjectReader reader = repository.newObjectReader()) {
+                parent.reset(reader, walk.parseCommit(commit.getParent(0)).getTree());
+              }
+              before = parent;
+            }
+            CanonicalTreeParser after = new CanonicalTreeParser();
+            try (ObjectReader reader = repository.newObjectReader()) {
+              after.reset(reader, commit.getTree());
+            }
+            return new CommitChanges(
+                GitStorage.commit(commit), files(repository, before, after, MAX_COMMIT_FILES));
+          }
+        });
+  }
 
   /**
    * @param base and {@code head}: branches, tags or commit SHAs
@@ -121,13 +168,25 @@ public class Comparisons {
 
   private static List<FileChange> files(Repository repository, RevCommit from, RevCommit to)
       throws IOException {
+    try (ObjectReader reader = repository.newObjectReader()) {
+      CanonicalTreeParser before = new CanonicalTreeParser();
+      before.reset(reader, from.getTree());
+      CanonicalTreeParser after = new CanonicalTreeParser();
+      after.reset(reader, to.getTree());
+      return files(repository, before, after, MAX_FILES);
+    }
+  }
+
+  private static List<FileChange> files(
+      Repository repository, AbstractTreeIterator from, AbstractTreeIterator to, int max)
+      throws IOException {
     ByteArrayOutputStream patch = new ByteArrayOutputStream();
     try (DiffFormatter formatter = new DiffFormatter(patch)) {
       formatter.setRepository(repository);
       formatter.setDetectRenames(true);
       List<FileChange> files = new ArrayList<>();
-      for (DiffEntry entry : formatter.scan(from.getTree(), to.getTree())) {
-        if (files.size() == MAX_FILES) {
+      for (DiffEntry entry : formatter.scan(from, to)) {
+        if (files.size() == max) {
           break;
         }
         patch.reset();
