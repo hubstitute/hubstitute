@@ -922,9 +922,16 @@ GitHub URL has. (`/app` would clash with GitHub's `GET /app`.) Its pages have th
 - **Logging in:** OIDC authorization code flow with PKCE, in the browser (oidc-client-ts), against
   `hubstitute.ui.issuer-uri` (by default the API's issuer), with the public client
   `hubstitute.ui.client-id`. The UI learns both from `/_hubstitute/ui/config.json`. The
-  provider's client needs `<external-url>/_hubstitute/ui/*` as redirect and post-logout redirect
-  URI. Every page needs a logged-in user: there's no anonymous browsing. Browsers only do PKCE's
-  crypto on secure origins, so the UI must be served over https or from localhost.
+  provider's client needs the UI's own address, `<origin>/_hubstitute/ui/*`, as redirect and
+  post-logout redirect URI. Every page needs a logged-in user: there's no anonymous browsing.
+  Browsers only do PKCE's crypto on secure origins, so the UI must be served over https or from
+  localhost (`*.localhost` included).
+- **Other origins:** the UI may be opened on another origin than the external URL (e.g.
+  `hubstitute.localhost` in front of a plain-http `github.localtest.me`). Its API calls are
+  same-origin, but log downloads redirect to the external URL, as GitHub's redirect to its storage.
+  So those signed URLs (`/_hubstitute/logs/…`, `/_hubstitute/release-assets/…`) allow any origin,
+  without credentials: the token in the URL is the credential. The API itself sends no CORS
+  headers.
 - **Caching:** the assets have content hashes in their names, and are `Cache-Control:
   max-age=31536000, public, immutable`. Everything else (index.html, config.json) is
   `no-cache`, revalidated with `Last-Modified`. The UI's own pages (paths without a file

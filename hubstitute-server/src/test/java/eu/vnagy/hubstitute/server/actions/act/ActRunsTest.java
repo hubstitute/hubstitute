@@ -173,6 +173,11 @@ class ActRunsTest extends ActTest {
     Api.Response log = api().get(location.substring(location.indexOf("/_hubstitute/")));
     assertThat(log.status()).isEqualTo(200);
     assertThat(log.body()).contains("about to fail");
+    // What the web UI does when it's on another origin: fetch follows the redirect there.
+    Api.Response crossOrigin =
+        api().get(location.substring(location.indexOf("/_hubstitute/")), "Origin", "null");
+    assertThat(crossOrigin.header("Access-Control-Allow-Origin")).isEqualTo("*");
+    assertThat(crossOrigin.body()).contains("about to fail");
   }
 
   @Test

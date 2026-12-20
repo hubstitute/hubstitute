@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import eu.vnagy.hubstitute.server.testsupport.Api;
 import eu.vnagy.hubstitute.server.testsupport.Bootstrap;
 import eu.vnagy.hubstitute.server.testsupport.IntegrationTest;
+import eu.vnagy.hubstitute.server.testsupport.SignedUrls;
 import eu.vnagy.hubstitute.server.testsupport.Token;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -289,6 +290,8 @@ class ReleasesTest extends IntegrationTest {
     assertThat(file.body()).isEqualTo(new String(TOOL, StandardCharsets.UTF_8));
     assertThat(api().get("/_hubstitute/release-assets/" + asset.getId() + "/wrong").status())
         .isEqualTo(404);
+    SignedUrls.assertReadableFromAnyOrigin(
+        api(), location.substring(location.indexOf("/_hubstitute/")));
   }
 
   private Api.Response release(String body) {

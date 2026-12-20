@@ -5,6 +5,7 @@ import eu.vnagy.hubstitute.core.api.GitHubErrors;
 import eu.vnagy.hubstitute.core.app.AppJwtAuthentication;
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
 import eu.vnagy.hubstitute.core.token.Tokens;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -19,6 +20,9 @@ import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Authentication (DESIGN.md §5): stateless, from OIDC JWTs or hubstitute tokens. A credential with
@@ -59,6 +63,7 @@ public class SecurityConfiguration {
               .orElseGet(() -> jwtAuthentication.authenticate(bearer));
         };
     return http.csrf(AbstractHttpConfigurer::disable)
+        .cors(cors -> cors.configurationSource(signedUrlCors()))
         .httpBasic(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
         .logout(AbstractHttpConfigurer::disable)
@@ -95,6 +100,25 @@ public class SecurityConfiguration {
                 .accessDeniedHandler(authenticationErrors)
                 .authenticationManagerResolver(_ -> authenticationManager))
         .build();
+  }
+
+  /**
+   * The signed URLs of job logs and release assets may be read from any web page: their token is
+   * their credential, as in GitHub's signed URLs. The web UI needs it when it runs on another
+   * origin than the external URL, which the API's redirects point at. The API itself sends no CORS
+   * headers.
+   */
+  private static CorsConfigurationSource signedUrlCors() {
+    CorsConfiguration anyOrigin = new CorsConfiguration();
+    anyOrigin.addAllowedOrigin(CorsConfiguration.ALL);
+    anyOrigin.setAllowedMethods(List.of("GET", "HEAD"));
+    // A browser may still send the request's Authorization header, which needs a preflight.
+    anyOrigin.addAllowedHeader(CorsConfiguration.ALL);
+    anyOrigin.setAllowCredentials(false);
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/_hubstitute/logs/*/*", anyOrigin);
+    source.registerCorsConfiguration("/_hubstitute/release-assets/*/*", anyOrigin);
+    return source;
   }
 
   /**

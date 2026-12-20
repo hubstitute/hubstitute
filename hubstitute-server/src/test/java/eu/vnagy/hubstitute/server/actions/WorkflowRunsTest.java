@@ -5,6 +5,7 @@ import static eu.vnagy.hubstitute.server.testsupport.Api.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import eu.vnagy.hubstitute.server.testsupport.Api;
+import eu.vnagy.hubstitute.server.testsupport.SignedUrls;
 import eu.vnagy.hubstitute.server.testsupport.Token;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -302,6 +303,9 @@ class WorkflowRunsTest extends ActionsTestSupport {
     // The log URL needs its token.
     assertThat(api().get("/_hubstitute/logs/1/0123456789").status()).isEqualTo(404);
     assertThat(api().get("/_hubstitute/logs/abc/0123456789").status()).isEqualTo(404);
+    // Readable from any origin, as the web UI follows the redirect there (no run here has a log:
+    // the act suite reads one).
+    SignedUrls.assertReadableFromAnyOrigin(api(), "/_hubstitute/logs/1/0123456789");
 
     // Another repository's run.
     assertThat(api().post("/user/repos", json("name", "other-repo"), bearer(owner)).status())
