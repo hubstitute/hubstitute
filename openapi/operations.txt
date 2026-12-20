@@ -91,3 +91,15 @@ actions/list-selected-repos-for-org-variable
 actions/set-selected-repos-for-org-variable
 actions/add-selected-repo-to-org-variable
 actions/remove-selected-repo-from-org-variable
+repos/list-releases
+repos/create-release
+repos/get-release
+repos/get-latest-release
+repos/get-release-by-tag
+repos/update-release
+repos/delete-release
+repos/list-release-assets
+repos/upload-release-asset
+repos/get-release-asset
+repos/update-release-asset
+repos/delete-release-asset

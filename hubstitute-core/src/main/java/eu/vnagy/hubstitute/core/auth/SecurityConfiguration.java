@@ -24,10 +24,10 @@ import org.springframework.security.web.SecurityFilterChain;
  * one of GitHub's token prefixes ({@code gho_}, …) is a hubstitute token, anything else a JWT.
  *
  * <p>Endpoints decide themselves whether they need a caller, so that each can answer like GitHub
- * does. The only rules here: the {@code /_hubstitute} admin API (except health and job logs) and
- * GitHub Enterprise Server's {@code /admin} endpoints need a site admin. Those are named one by
- * one: a user called {@code admin} may have repositories, whose git URLs start with {@code
- * /admin/}.
+ * does. The only rules here: the {@code /_hubstitute} admin API (except health, job logs and
+ * release assets) and GitHub Enterprise Server's {@code /admin} endpoints need a site admin. Those
+ * are named one by one: a user called {@code admin} may have repositories, whose git URLs start
+ * with {@code /admin/}.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
@@ -60,9 +60,13 @@ public class SecurityConfiguration {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(authorize ->
             authorize
-                // Job logs: the token in the URL is the credential, as in GitHub's signed URLs.
+                // Job logs and release assets: the token in the URL is the credential, as in
+                // GitHub's signed URLs.
                 .requestMatchers(
-                    "/_hubstitute/health", "/_hubstitute/health/**", "/_hubstitute/logs/*/*")
+                    "/_hubstitute/health",
+                    "/_hubstitute/health/**",
+                    "/_hubstitute/logs/*/*",
+                    "/_hubstitute/release-assets/*/*")
                 .permitAll()
                 .requestMatchers(
                     "/_hubstitute/**",

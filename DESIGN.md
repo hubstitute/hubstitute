@@ -217,6 +217,7 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
 | Issues | create, get, list, update (including close). Comments: create, list (per issue and repository-wide), get, update, delete |
 | Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
+| Releases | create, list, get (by ID, tag, latest), update, delete. Assets: upload, list, get, download, update, delete |
 | Actions | workflows: list, get (by ID or file name). Dispatch. Runs: list (repo-wide and per workflow, with filters), get, cancel. Jobs, logs. Secrets and variables of repositories and organisations (with their public keys and selected repositories). |
 
 More endpoints are added as consumers need them. Each new endpoint means adding its
@@ -464,6 +465,33 @@ token like the others, with two differences:
   comments (`popularity`) or `long-running` (open for a month, changed in the last month), with
   GitHub's default directions.
 
+### Releases (v1)
+
+- Reading takes read access, changing push access (`403 Must have push access to Repository.`).
+  **Drafts** are only visible with push access, and have no `published_at`.
+- A release names a tag, which no other release has (`422` `already_exists`). Publishing a release
+  (creating it, or un-drafting it) whose tag doesn't exist makes the tag, at `target_commitish`: a
+  branch or a full commit SHA, the default branch if not given (`422` `invalid` otherwise). An
+  existing tag is used as it is. Deleting a release deletes its assets but not its tag, as on
+  GitHub.
+- Listed newest first. The latest is the newest that's neither a draft nor a prerelease.
+- **Uploads** go to `upload_url`, which names hubstitute itself (GitHub's is another host,
+  `uploads.github.com`; clients take it from the release). The body is the file, with its own
+  `Content-Type` (`application/octet-stream` without one), so the JSON body rule (§4) doesn't
+  apply. `name` is required and unique in the release; the description's `422` has no body. The
+  asset gets its size and `digest` (`sha256:…`).
+- **Downloads:** `GET …/releases/assets/{id}` answers the asset's JSON, or, with `Accept:
+  application/octet-stream`, `302` to `/_hubstitute/release-assets/{id}/{token}`, which serves the
+  file without credentials: the random per-asset token is the credential, like GitHub's signed
+  URLs (and like job logs, §8). `browser_download_url` (`/{owner}/{repo}/releases/download/{tag}/
+  {name}`) redirects there too, for whoever may read the release. Each download of the file counts
+  in `download_count`, with an update statement.
+- Asset files are kept in the repository's directory (`release-assets/{id}`), so they go with it
+  (§6); their metadata is in the database.
+- Not modelled: `generate-notes`, release notes generation, `make_latest` (the latest is always
+  computed), discussions, reactions, immutable releases. `tarball_url` and `zipball_url` aren't
+  served.
+
 ## 6. Persistence
 
 - **Ebean** for the database model, with SQL that doesn't depend on a particular database.
@@ -491,6 +519,7 @@ token like the others, with two differences:
   - Changesets are authored `vilmos.nagy`.
 - **JGit bare repositories** on the filesystem, under `${hubstitute.data-dir}/repositories/{repoId}.git`.
   They're keyed by repository ID, not name, so renames and transfers don't move directories.
+  A repository's release assets are files in its directory too (§5).
   `hubstitute.data-dir` defaults to `data` in the working directory; the Docker image uses
   `/var/lib/hubstitute`, a volume. In Kubernetes, this is a PVC.
 
@@ -982,7 +1011,7 @@ a seeded workflow end to end.
   shapes. We first need to investigate how GitHub's terms and API handle this.
 - Push and pull request workflow triggers. Choosing an executor per workflow. A Kubernetes-native
   act executor.
-- Labels, reviews, commit statuses, check runs, releases, collaborators.
+- Labels, reviews, commit statuses, check runs, collaborators. Release notes generation.
 - Webhooks, GitHub App authentication, GraphQL, SSH transport, a read-only web UI.
 - Databases other than PostgreSQL, starting with H2, and running the suite against each.
 - Serving avatars (`/_hubstitute/avatars/...`).

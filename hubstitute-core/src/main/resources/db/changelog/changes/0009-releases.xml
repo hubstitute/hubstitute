@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!--
+    Releases and their assets (DESIGN.md §5). They go away with their repository; the assets'
+    files live in the repository's directory.
+  -->
+  <changeSet id="0009-releases" author="vilmos.nagy">
+    <createTable tableName="repository_release">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_repository_release" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="repository_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_repository_release_repository_id"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+      <column name="tag_name" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="target_commitish" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="name" type="varchar(255)"/>
+      <column name="body" type="clob"/>
+      <column name="draft" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="prerelease" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="author_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_repository_release_author_id" references="account(id)"/>
+      </column>
+      <column name="published_at" type="timestamp with time zone"/>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="repository_release" columnNames="repository_id, tag_name"
+        constraintName="uq_repository_release_repository_id_tag_name"/>
+    <createIndex tableName="repository_release" indexName="ix_repository_release_author_id">
+      <column name="author_id"/>
+    </createIndex>
+
+    <createTable tableName="release_asset">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_release_asset" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="release_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_release_asset_release_id"
+            references="repository_release(id)" deleteCascade="true"/>
+      </column>
+      <column name="name" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="label" type="varchar(255)"/>
+      <column name="content_type" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="size" type="bigint">
+        <constraints nullable="false"/>
+      </column>
+      <column name="digest" type="varchar(71)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="download_count" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="uploader_id" type="bigint">
+        <constraints nullable="false"
+            foreignKeyName="fk_release_asset_uploader_id" references="account(id)"/>
+      </column>
+      <column name="download_token" type="varchar(64)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="release_asset" columnNames="release_id, name"
+        constraintName="uq_release_asset_release_id_name"/>
+    <createIndex tableName="release_asset" indexName="ix_release_asset_uploader_id">
+      <column name="uploader_id"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>
