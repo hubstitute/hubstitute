@@ -16,6 +16,7 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.CredentialsProvider;
+import org.eclipse.jgit.transport.RefSpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -76,15 +77,20 @@ final class ActionResolver {
     return resolved;
   }
 
+  /**
+   * Fetches the repository's branches and tags into a new one. Not a clone: JGit's clone needs a
+   * default branch, and an action's repository may have only tags (a mirror of its releases).
+   */
   private boolean clone(String repository, String ref, Path into) {
     String url = gitBase + "/" + repository + ".git";
-    try (Git git =
-        Git.cloneRepository()
-            .setURI(url)
-            .setDirectory(into.toFile())
-            .setCredentialsProvider(credentials)
-            .setNoCheckout(true)
-            .call()) {
+    try (Git git = Git.init().setDirectory(into.toFile()).call()) {
+      git.fetch()
+          .setRemote(url)
+          .setCredentialsProvider(credentials)
+          .setRefSpecs(
+              new RefSpec("+refs/heads/*:refs/remotes/origin/*"),
+              new RefSpec("+refs/tags/*:refs/tags/*"))
+          .call();
       Repository repo = git.getRepository();
       ObjectId commit = null;
       for (String candidate : List.of("refs/remotes/origin/" + ref, "refs/tags/" + ref, ref)) {

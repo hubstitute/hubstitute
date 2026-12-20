@@ -46,6 +46,7 @@ class ActRunsTest extends ActTest {
   @Test
   void aWorkflowChecksOutRunsAStandInAndCallsTheApiWithItsToken() throws Exception {
     standIn();
+    String pinned = pinned();
     commit("main", "marker.txt", "the checked-out marker\n");
     String head =
         commit(
@@ -72,6 +73,7 @@ class ActRunsTest extends ActTest {
                   - uses: LOGIN/stand-in@v1
                     with:
                       greeting: ${{ inputs.greeting }}
+                  - uses: LOGIN/pinned@PINNED
                   - name: Call the API
                     run: |
                       wget -q -O - --header "Authorization: Bearer $GITHUB_TOKEN" \\
@@ -84,7 +86,8 @@ class ActRunsTest extends ActTest {
                         --post-data '{"content":"x"}' \\
                         "$GITHUB_API_URL/repos/LOGIN/stand-in/git/blobs"
             """
-                .replace("LOGIN", login));
+                .replace("LOGIN", login)
+                .replace("PINNED", pinned));
     GitHub github = githubWithOAuthToken(pat);
     GHRepository repository = github.getRepository(login + "/example-repo");
 
@@ -121,12 +124,16 @@ class ActRunsTest extends ActTest {
             "2 actions/checkout@v4 success",
             "3 cat marker.txt success",
             "4 " + login + "/stand-in@v1 success",
-            "5 Call the API success",
-            "6 Complete job success");
+            "5 " + login + "/pinned@" + pinned + " success",
+            "6 Call the API success",
+            "7 Complete job success");
     assertThat(repository.getWorkflowJob(job.getId()).getName()).isEqualTo("build");
 
     String log = job.downloadLogs(this::text);
-    assertThat(log).contains("the checked-out marker").contains("stand-in says hi there");
+    assertThat(log)
+        .contains("the checked-out marker")
+        .contains("stand-in says hi there")
+        .contains("pinned says hello");
 
     // The workflow's API call: as the run's actor, the token gone with the run.
     GHIssue issue = repository.getIssue(1);
@@ -227,6 +234,33 @@ class ActRunsTest extends ActTest {
           token(pat),
           "refs/heads/main:refs/heads/main",
           "refs/tags/v1:refs/tags/v1");
+    }
+  }
+
+  /**
+   * {@code LOGIN/pinned}: an action with a tag and no branch, as a mirror of only an action's
+   * release tags is, used by its commit (as workflows pin actions). Returns the commit.
+   */
+  private String pinned() throws Exception {
+    assertThat(api().post("/user/repos", json("name", "pinned"), bearer(owner)).status())
+        .isEqualTo(201);
+    try (LocalGit action = LocalGit.init()) {
+      String commit =
+          action.commit(
+              "action.yml",
+              """
+              name: Pinned
+              runs:
+                using: composite
+                steps:
+                  - run: echo "pinned says hello"
+                    shell: sh
+              """,
+              "Pinned action");
+      action.annotatedTag("v1.0.0");
+      action.push(
+          baseUrl() + "/" + login + "/pinned.git", token(pat), "refs/tags/v1.0.0:refs/tags/v1.0.0");
+      return commit;
     }
   }
 
