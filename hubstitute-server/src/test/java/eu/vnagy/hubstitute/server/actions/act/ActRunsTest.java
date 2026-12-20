@@ -141,6 +141,61 @@ class ActRunsTest extends ActTest {
     assertThat(issue.getUser().getLogin()).isEqualTo(login);
   }
 
+  /**
+   * Steps with an {@code id} (act reports them by it, not by their place) and skipped steps (which
+   * act doesn't report) are listed, numbered by their place in the workflow, as on GitHub.
+   */
+  @Test
+  void stepsWithIdsAndSkippedStepsAreListed() throws Exception {
+    commit(
+        "main",
+        ".github/workflows/steps.yml",
+        """
+        name: Steps
+        on: workflow_dispatch
+        defaults:
+          run:
+            shell: sh
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - name: First
+                id: first
+                run: echo "said=hello" >> "$GITHUB_OUTPUT"
+              - name: Only on failure
+                if: failure()
+                run: echo never
+              - run: echo unnamed
+              - name: Uses the output
+                id: second
+                run: test "${{ steps.first.outputs.said }}" = hello
+        """);
+
+    long id = dispatched("steps.yml", "main");
+
+    assertThat(completed(id).get("conclusion").asString()).isEqualTo("success");
+    List<String> steps = new ArrayList<>();
+    for (JsonNode step : jobs(id).get(0).get("steps")) {
+      steps.add(
+          step.get("number").asInt()
+              + " "
+              + step.get("name").asString()
+              + " "
+              + step.get("status").asString()
+              + " "
+              + step.get("conclusion").asString("null"));
+    }
+    assertThat(steps)
+        .containsExactly(
+            "1 Set up job completed success",
+            "2 First completed success",
+            "3 Only on failure completed skipped",
+            "4 echo unnamed completed success",
+            "5 Uses the output completed success",
+            "6 Complete job completed success");
+  }
+
   @Test
   void aFailingStepFailsItsJobAndTheRun() throws Exception {
     commit(
@@ -170,7 +225,7 @@ class ActRunsTest extends ActTest {
     assertThat(stepConclusions(job))
         .startsWith(
             "Set up job success", "echo before success", "echo about to fail && exit 3 failure")
-        .doesNotContain("echo never success")
+        .contains("echo never skipped")
         .endsWith("Complete job success");
 
     // The log is a redirect away, and needs no credentials.

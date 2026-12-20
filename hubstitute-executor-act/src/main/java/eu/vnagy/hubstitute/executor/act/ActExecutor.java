@@ -300,7 +300,9 @@ public class ActExecutor implements Executor {
         process = builder.start();
         state.process = process;
       }
-      ActOutput output = new ActOutput(listener, workflowName(run.workflow(), run.workflowPath()));
+      ActOutput output =
+          new ActOutput(
+              listener, workflowName(run.workflow(), run.workflowPath()), steps(run.workflow()));
       try (BufferedReader lines =
           new BufferedReader(
               new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -336,6 +338,47 @@ public class ActExecutor implements Executor {
     } catch (IOException e) {
       return "127.0.0.1";
     }
+  }
+
+  /**
+   * Each job's steps, by the job's key: their {@code id}s and names. An unnamed step is named as
+   * act names it: by what it uses, or its script.
+   */
+  private static Map<String, List<ActOutput.Step>> steps(String workflow) {
+    Map<String, List<ActOutput.Step>> steps = new java.util.HashMap<>();
+    try {
+      // act refuses a workflow that isn't a mapping with a mapping of jobs, or has a step that
+      // isn't a mapping; the casts fail only for those.
+      Map<?, ?> root =
+          (Map<?, ?>) new Yaml(new SafeConstructor(new LoaderOptions())).load(workflow);
+      Map<?, ?> jobs = (Map<?, ?>) root.get("jobs");
+      jobs.forEach((key, job) -> {
+        // A job that calls a reusable workflow has no steps.
+        if (((Map<?, ?>) job).get("steps") instanceof List<?> list) {
+          steps.put(
+              String.valueOf(key),
+              list.stream()
+                  .map(step -> (Map<?, ?>) step)
+                  .map(step ->
+                      new ActOutput.Step(
+                          step.get("id") == null ? null : String.valueOf(step.get("id")),
+                          stepName(step)))
+                  .toList());
+        }
+      });
+    } catch (RuntimeException e) {
+      // Not a workflow act runs: it reports the steps by their place, if at all.
+    }
+    return steps;
+  }
+
+  private static String stepName(Map<?, ?> step) {
+    for (String field : List.of("name", "uses", "run")) {
+      if (step.get(field) != null) {
+        return String.valueOf(step.get(field)).strip();
+      }
+    }
+    return "";
   }
 
   /** Whether a job of the workflow has service containers. */

@@ -878,9 +878,11 @@ GitHub-like execution:
   files stay unchanged. An action hubstitute doesn't have is left to act, which fetches it from
   github.com.
 - act's `--json` output is parsed into job and step transitions and logs. Steps are numbered as
-  on GitHub: `Set up job` first, the workflow's steps, then `Complete job`. Unnamed steps get act's
-  names (GitHub would prefix them with `Run `). Composite actions' inner steps only go into the
-  log.
+  on GitHub: `Set up job` first, the workflow's steps by their place in it, then `Complete job`.
+  Steps that didn't run (their `if` was false, or an earlier step failed) are `skipped`, as on
+  GitHub: act doesn't report them, so the executor takes the job's steps from the workflow (act
+  reports a step by its `id`, if it has one). Unnamed steps get act's names (GitHub would prefix
+  them with `Run `). Composite actions' inner steps only go into the log.
 - **Artifacts and caches:** act's own artifact and cache servers are on, so
   `actions/upload-artifact` and `actions/download-artifact` (v4 to v6; tested with v4.6.2 and
   v4.3.0, and v6.0.0 of both with a multi-path artifact) and `actions/cache` (v4; tested with

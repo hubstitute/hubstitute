@@ -3,6 +3,7 @@ package eu.vnagy.hubstitute.executor.act;
 import eu.vnagy.hubstitute.core.actions.executor.Conclusion;
 import eu.vnagy.hubstitute.core.actions.executor.RunListener;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -13,8 +14,10 @@ import tools.jackson.databind.json.JsonMapper;
  * logs.
  *
  * <p>Steps are numbered as GitHub numbers them: {@code Set up job} is 1, the workflow's steps
- * follow (act's step {@code i}, from 0, is {@code i + 2}), and {@code Complete job} is last. Steps
- * of composite actions, and their pre and post stages, only go into the log.
+ * follow (its step {@code i}, from 0, is {@code i + 2}), and {@code Complete job} is last. act
+ * reports a step by its {@code id}, or by its place if it has none. It doesn't report steps it
+ * skips: steps of the workflow that didn't run are {@code skipped}, as on GitHub. Steps of
+ * composite actions, and their pre and post stages, only go into the log.
  */
 final class ActOutput {
 
@@ -22,8 +25,12 @@ final class ActOutput {
   private static final int SET_UP = 1;
   private static final String STEP_START = "⭐ Run Main ";
 
+  /** A step of the workflow: its {@code id}, if it has one, and its name. */
+  record Step(String id, String name) {}
+
   private final RunListener listener;
   private final String workflowName;
+  private final Map<String, List<Step>> steps;
   private final Map<String, Job> jobs = new HashMap<>();
   private boolean started;
   private boolean failed;
@@ -34,9 +41,11 @@ final class ActOutput {
     boolean completed;
   }
 
-  ActOutput(RunListener listener, String workflowName) {
+  /** {@code steps}: each job's steps, by the job's key, as the workflow has them. */
+  ActOutput(RunListener listener, String workflowName, Map<String, List<Step>> steps) {
     this.listener = listener;
     this.workflowName = workflowName;
+    this.steps = steps;
   }
 
   /** Whether a job or a step failed. */
@@ -68,10 +77,11 @@ final class ActOutput {
     JsonNode stepId = event.path("stepID");
     boolean main = "Main".equals(event.path("stage").asString(""));
     if (main && stepId.isArray() && stepId.size() == 1) {
-      int number = stepNumber(stepId.get(0).asString());
+      int number = stepNumber(key, stepId.get(0).asString());
       if (number > 0) {
         if (message.startsWith(STEP_START) && number > job.lastStep) {
           completeSetUp(key, job);
+          skipUntil(key, job, number);
           listener.stepStarted(key, number, message.substring(STEP_START.length()).strip());
           job.lastStep = number;
         }
@@ -84,7 +94,9 @@ final class ActOutput {
     String jobResult = event.path("jobResult").asString(null);
     if (jobResult != null) {
       completeSetUp(key, job);
-      int complete = job.lastStep + 1;
+      // After the last step that ran, and after every step of the workflow (the set-up is 1).
+      int complete = Math.max(job.lastStep, steps.getOrDefault(key, List.of()).size() + 1) + 1;
+      skipUntil(key, job, complete);
       listener.stepStarted(key, complete, "Complete job");
       listener.stepCompleted(key, complete, Conclusion.SUCCESS);
       listener.jobCompleted(key, conclusion(jobResult));
@@ -106,6 +118,16 @@ final class ActOutput {
     Job job = new Job();
     jobs.put(key, job);
     return job;
+  }
+
+  /** The workflow's steps before {@code number} that didn't start: act skipped them. */
+  private void skipUntil(String key, Job job, int number) {
+    List<Step> known = steps.getOrDefault(key, List.of());
+    int end = Math.min(number, known.size() + 2);
+    for (int skipped = job.lastStep + 1; skipped < end; skipped++) {
+      listener.stepStarted(key, skipped, known.get(skipped - 2).name());
+      listener.stepCompleted(key, skipped, Conclusion.SKIPPED);
+    }
   }
 
   private void completeSetUp(String key, Job job) {
@@ -138,7 +160,14 @@ final class ActOutput {
     return conclusion;
   }
 
-  private static int stepNumber(String actStep) {
+  /** A step's number, from what act calls it: its {@code id}, or its place (from 0). */
+  private int stepNumber(String key, String actStep) {
+    List<Step> known = steps.getOrDefault(key, List.of());
+    for (int i = 0; i < known.size(); i++) {
+      if (actStep.equals(known.get(i).id())) {
+        return i + 2;
+      }
+    }
     try {
       return Integer.parseInt(actStep) + 2;
     } catch (NumberFormatException e) {

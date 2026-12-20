@@ -285,7 +285,9 @@ class WorkflowRunsTest extends ActionsTestSupport {
     assertThat(ids("?created=" + today + "..*")).containsExactly(id);
     assertThat(ids("?created=" + yesterday + "T00:00:00Z.." + tomorrow + "T00:00:00Z"))
         .containsExactly(id);
-    assertThat(ids("?created=%3E" + tomorrow + "T00:00:00%2B02:00")).isEmpty();
+    // Tomorrow's midnight at UTC-2 is 02:00 UTC, after now whatever the time of day (at UTC+2 it
+    // would be today's 22:00 UTC).
+    assertThat(ids("?created=%3E" + tomorrow + "T00:00:00-02:00")).isEmpty();
     assertInvalid(api().get(actions + "/runs?created=yesterday", owner), "created");
   }
 
