@@ -6,6 +6,7 @@ import java.util.Map;
 /**
  * A run for an executor to run.
  *
+ * @param runAttempt counts the run's re-runs up from 1: {@code GITHUB_RUN_ATTEMPT}
  * @param repositoryId the repository's ID: stays when it's renamed or transferred
  * @param repository {@code owner/name}
  * @param workflowPath e.g. {@code .github/workflows/ci.yml}
@@ -29,6 +30,7 @@ import java.util.Map;
 public record RunRequest(
     long runId,
     int runNumber,
+    int runAttempt,
     long repositoryId,
     String repository,
     String workflowPath,

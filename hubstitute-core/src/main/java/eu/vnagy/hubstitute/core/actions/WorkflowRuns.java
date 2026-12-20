@@ -10,6 +10,8 @@ import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
 import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.issue.Issue;
+import eu.vnagy.hubstitute.core.issue.IssueRepository;
 import eu.vnagy.hubstitute.core.pull.PullRequest;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import eu.vnagy.hubstitute.core.repo.RepoPermission;
@@ -92,6 +94,7 @@ public class WorkflowRuns {
   private final RepoRepresentations repoRepresentations;
   private final UserRepresentations users;
   private final JsonMapper jsonMapper;
+  private final IssueRepository issues;
 
   public WorkflowRuns(
       Repos repos,
@@ -105,7 +108,8 @@ public class WorkflowRuns {
       HubstituteProperties properties,
       RepoRepresentations repoRepresentations,
       UserRepresentations users,
-      JsonMapper jsonMapper) {
+      JsonMapper jsonMapper,
+      IssueRepository issues) {
     this.repos = repos;
     this.workflows = workflows;
     this.rows = rows;
@@ -118,6 +122,7 @@ public class WorkflowRuns {
     this.repoRepresentations = repoRepresentations;
     this.users = users;
     this.jsonMapper = jsonMapper;
+    this.issues = issues;
   }
 
   /** A run's head commit, as {@code head_commit} has it. */
@@ -318,6 +323,8 @@ public class WorkflowRuns {
             JSON.writeValueAsString(inputs),
             jsonMapper.writeValueAsString(payload));
     run.setPullRequest(pullRequest);
+    run.setIssueNumber(WorkflowRun.issueNumber(payload));
+    run.setRefAndSha(head.ref(), head.sha());
     rows.save(run);
     long runId = run.getId();
     executors
@@ -446,6 +453,21 @@ public class WorkflowRuns {
                 created[1])));
   }
 
+  /**
+   * The runs an issue's or pull request's events triggered, newest first: for the web UI's issue
+   * page (DESIGN.md §9), as GitHub's API can't tell. Takes read access to the repository.
+   */
+  @Transactional(readOnly = true)
+  public Runs ofIssue(String owner, String name, String number, AuthenticatedAccount caller) {
+    Repos.Visible visible = repos.get(owner, name, caller);
+    Issue issue =
+        id(number)
+            .filter(n -> n > 0 && n <= Integer.MAX_VALUE)
+            .flatMap(n -> issues.find(visible.repo(), n.intValue()))
+            .orElseThrow(ApiException::notFound);
+    return runs(visible, caller, rows.runsOfIssue(visible.repo(), issue.getNumber()));
+  }
+
   /** A run, as {@link Runs} of one. */
   @Transactional(readOnly = true)
   public Runs get(String owner, String name, String runId, AuthenticatedAccount caller) {
@@ -514,10 +536,87 @@ public class WorkflowRuns {
         });
   }
 
+  /**
+   * {@code actions/re-run-workflow}: the run's next attempt, with the event, ref, commit and
+   * workflow file of its first, and the secrets and variables of now (DESIGN.md §8). The attempt
+   * that ended is kept. Only a completed run can be re-run.
+   */
+  @Transactional
+  public void rerun(String owner, String name, String runId, AuthenticatedAccount caller) {
+    WorkflowRun run = run(repos.requireWrite(owner, name, caller).repo(), runId);
+    if (!run.isCompleted()) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "This workflow run is not completed.");
+    }
+    Account by = accounts.findById(caller.id()).orElseThrow(ApiException::requiresAuthentication);
+    String path = run.getWorkflow().getPath();
+    String content =
+        workflows
+            .files(run.getRepository().getId(), run.getSha())
+            .map(files -> files.get(path))
+            .orElseThrow(() -> ApiException.unprocessable("The run's workflow file is gone."));
+    rows.save(new WorkflowRunAttempt(run));
+    run.rerun(by);
+    rows.save(run);
+    long id = run.getId();
+    String ref = run.getRef();
+    String sha = run.getSha();
+    executors
+        .executor()
+        .ifPresent(executor ->
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                  @Override
+                  public void afterCommit() {
+                    handOver(executor, id, content, ref, sha);
+                  }
+                }));
+  }
+
+  /**
+   * An attempt of a run: the run itself for its latest, or an earlier one as it ended ({@code
+   * archived}).
+   */
+  public record Attempt(Runs run, WorkflowRunAttempt archived) {}
+
+  /** {@code actions/get-workflow-run-attempt} */
+  @Transactional(readOnly = true)
+  public Attempt attempt(
+      String owner, String name, String runId, String attempt, AuthenticatedAccount caller) {
+    Repos.Visible visible = repos.get(owner, name, caller);
+    WorkflowRun run = run(visible.repo(), runId);
+    int number = attemptNumber(run, attempt);
+    Runs runs = runs(visible, caller, List.of(run));
+    if (number == run.getRunAttempt()) {
+      return new Attempt(runs, null);
+    }
+    return new Attempt(runs, rows.attempt(run, number).orElseThrow(ApiException::notFound));
+  }
+
+  /**
+   * The jobs of the run's latest attempt ({@code actions/list-jobs-for-workflow-run}), or of all
+   * its attempts.
+   */
   @Transactional(readOnly = true)
   public List<WorkflowJob> jobs(
-      String owner, String name, String runId, AuthenticatedAccount caller) {
-    return rows.jobs(run(repos.get(owner, name, caller).repo(), runId));
+      String owner, String name, String runId, boolean all, AuthenticatedAccount caller) {
+    WorkflowRun run = run(repos.get(owner, name, caller).repo(), runId);
+    return all ? rows.allJobs(run) : rows.jobs(run);
+  }
+
+  /** {@code actions/list-jobs-for-workflow-run-attempt} */
+  @Transactional(readOnly = true)
+  public List<WorkflowJob> attemptJobs(
+      String owner, String name, String runId, String attempt, AuthenticatedAccount caller) {
+    WorkflowRun run = run(repos.get(owner, name, caller).repo(), runId);
+    return rows.jobs(run, attemptNumber(run, attempt));
+  }
+
+  /** An attempt the run has had: from 1 to its latest. */
+  private static int attemptNumber(WorkflowRun run, String attempt) {
+    return id(attempt)
+        .filter(n -> n >= 1 && n <= run.getRunAttempt())
+        .map(Long::intValue)
+        .orElseThrow(ApiException::notFound);
   }
 
   @Transactional(readOnly = true)
@@ -700,6 +799,7 @@ public class WorkflowRuns {
     return new RunRequest(
         run.getId(),
         run.getRunNumber(),
+        run.getRunAttempt(),
         run.getRepository().getId(),
         run.getRepository().getFullName(),
         run.getWorkflow().getPath(),

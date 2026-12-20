@@ -67,14 +67,34 @@ public class ActionsRepresentations {
     MinimalRepository repository =
         repos.minimal(runs.visible(), runs.defaultBranch(), runs.authenticated());
     return runs.runs().stream()
-        .map(run -> run(run, repository, runs.headCommits().get(run.getHeadSha())))
+        .map(run -> run(run, null, repository, runs.headCommits().get(run.getHeadSha())))
         .toList();
   }
 
+  /** An attempt of a run: the run, or an earlier attempt as it ended. */
+  public eu.vnagy.hubstitute.core.github.model.WorkflowRun attempt(WorkflowRuns.Attempt attempt) {
+    WorkflowRuns.Runs runs = attempt.run();
+    WorkflowRun run = runs.runs().getFirst();
+    return run(
+        run,
+        attempt.archived(),
+        repos.minimal(runs.visible(), runs.defaultBranch(), runs.authenticated()),
+        runs.headCommits().get(run.getHeadSha()));
+  }
+
+  /**
+   * A run as of its latest attempt, or as of an earlier one ({@code archived}): that attempt's
+   * number, conclusion, start, end and who started it.
+   */
   private eu.vnagy.hubstitute.core.github.model.WorkflowRun run(
-      WorkflowRun run, MinimalRepository repository, WorkflowRuns.HeadCommit commit) {
+      WorkflowRun run,
+      WorkflowRunAttempt archived,
+      MinimalRepository repository,
+      WorkflowRuns.HeadCommit commit) {
     String url = runUrl(run);
     var actor = users.nonNullSimpleUser(run.getActor());
+    int attempt = archived == null ? run.getRunAttempt() : archived.getRunAttempt();
+    Instant started = archived == null ? run.getRunStartedAt() : archived.getRunStartedAt();
     return new eu.vnagy.hubstitute.core.github.model.WorkflowRun(
         run.getId(),
         run.getName(),
@@ -86,27 +106,28 @@ public class ActionsRepresentations {
         run.getHeadSha(),
         run.getWorkflow().getPath(),
         run.getRunNumber(),
-        1,
+        attempt,
         List.of(),
         run.getEvent(),
-        run.getStatus(),
-        run.getConclusion(),
+        archived == null ? run.getStatus() : WorkflowRun.COMPLETED,
+        archived == null ? run.getConclusion() : archived.getConclusion(),
         Math.toIntExact(run.getWorkflow().getId()),
         url,
         repoHtml(run.getRepository()) + "/actions/runs/" + run.getId(),
         pullRequests(run),
         timestamp(run.getCreatedAt()),
-        timestamp(run.getUpdatedAt()),
+        timestamp(archived == null ? run.getUpdatedAt() : archived.getCompletedAt()),
         actor,
-        actor,
-        timestamp(run.getRunStartedAt() == null ? run.getCreatedAt() : run.getRunStartedAt()),
+        users.nonNullSimpleUser(
+            archived == null ? run.getTriggeringActor() : archived.getTriggeringActor()),
+        timestamp(started == null ? run.getCreatedAt() : started),
         url + "/jobs",
         url + "/logs",
         urls.api("/repos/" + run.getRepository().getFullName() + "/check-suites/" + run.getId()),
         url + "/artifacts",
         url + "/cancel",
         url + "/rerun",
-        null,
+        attempt > 1 ? url + "/attempts/" + (attempt - 1) : null,
         workflowUrl(run.getWorkflow()),
         commit == null ? null : headCommit(commit),
         repository,
@@ -155,7 +176,7 @@ public class ActionsRepresentations {
         job.getId(),
         run.getId(),
         runUrl(run),
-        1,
+        job.getRunAttempt(),
         NodeIds.of("CheckRun", job.getId()),
         run.getHeadSha(),
         urls.api(repository + "/actions/jobs/" + job.getId()),

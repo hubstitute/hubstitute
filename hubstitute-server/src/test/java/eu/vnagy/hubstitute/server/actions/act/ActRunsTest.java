@@ -222,6 +222,80 @@ class ActRunsTest extends ActTest {
     assertThat(stepConclusions(job)).contains("sleep 300 cancelled");
   }
 
+  /**
+   * A run that failed for want of a variable is re-run once it's set: the second attempt runs the
+   * same commit with the variables as they are now, and each attempt keeps its jobs and logs.
+   */
+  @Test
+  void aFailedRunIsReRunAndSucceeds() throws Exception {
+    commit(
+        "main",
+        ".github/workflows/ready.yml",
+        """
+        name: Ready
+        on: workflow_dispatch
+        defaults:
+          run:
+            shell: sh
+        jobs:
+          check:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "attempt $GITHUB_RUN_ATTEMPT, ready=${{ vars.READY }}" && test "${{ vars.READY }}" = yes
+        """);
+    long id = dispatched("ready.yml", "main");
+    assertThat(completed(id).get("conclusion").asString()).isEqualTo("failure");
+    Api.Response variable =
+        api()
+            .post(
+                repo + "/actions/variables", json("name", "READY", "value", "yes"), bearer(owner));
+    assertThat(variable.status()).as(variable.body()).isEqualTo(201);
+
+    Api.Response rerun = api().post(actions + "/runs/" + id + "/rerun", "{}", bearer(owner));
+
+    assertThat(rerun.status()).as(rerun.body()).isEqualTo(201);
+    JsonNode run =
+        await()
+            .atMost(RUN_TIMEOUT)
+            .until(
+                () -> run(id),
+                r ->
+                    r.get("run_attempt").asInt() == 2
+                        && r.get("status").asString().equals("completed"));
+    assertThat(run.get("conclusion").asString()).isEqualTo("success");
+
+    JsonNode latest = jobs(id);
+    assertThat(latest).hasSize(1);
+    assertThat(latest.get(0).get("run_attempt").asInt()).isEqualTo(2);
+    assertThat(latest.get(0).get("conclusion").asString()).isEqualTo("success");
+    assertThat(log(latest.get(0))).contains("attempt 2, ready=yes");
+
+    JsonNode first =
+        api().get(actions + "/runs/" + id + "/attempts/1/jobs", owner).json().get("jobs");
+    assertThat(first).hasSize(1);
+    assertThat(first.get(0).get("run_attempt").asInt()).isEqualTo(1);
+    assertThat(first.get(0).get("conclusion").asString()).isEqualTo("failure");
+    assertThat(log(first.get(0))).contains("attempt 1, ready=");
+
+    JsonNode all = api().get(actions + "/runs/" + id + "/jobs?filter=all", owner).json();
+    assertThat(all.get("total_count").asInt()).isEqualTo(2);
+    assertThat(
+            api()
+                .get(actions + "/runs/" + id + "/attempts/1", owner)
+                .json()
+                .get("conclusion")
+                .asString())
+        .isEqualTo("failure");
+  }
+
+  /** A job's log, through the redirect. */
+  private String log(JsonNode job) {
+    Api.Response redirect = api().get(actions + "/jobs/" + job.get("id").asLong() + "/logs", owner);
+    assertThat(redirect.status()).isEqualTo(302);
+    String location = redirect.header("Location");
+    return api().get(location.substring(location.indexOf("/_hubstitute/"))).body();
+  }
+
   /** {@code LOGIN/stand-in}, public, with a composite action tagged {@code v1}. */
   private void standIn() throws Exception {
     assertThat(api().post("/user/repos", json("name", "stand-in"), bearer(owner)).status())

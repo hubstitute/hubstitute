@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- Re-runs (DESIGN.md §8): a run's attempts. The run is its latest attempt; its earlier ones
+       are kept as they ended. Older runs have one attempt, and no ref or sha of their own. -->
+  <changeSet id="0015-run-attempts" author="vilmos.nagy">
+    <addColumn tableName="workflow_run">
+      <column name="run_attempt" type="integer" defaultValueNumeric="1">
+        <constraints nullable="false"/>
+      </column>
+      <column name="triggering_actor_id" type="bigint">
+        <constraints foreignKeyName="fk_workflow_run_triggering_actor_id"
+            references="account(id)"/>
+      </column>
+      <column name="ref" type="varchar(255)"/>
+      <column name="sha" type="varchar(40)"/>
+    </addColumn>
+    <createIndex tableName="workflow_run" indexName="ix_workflow_run_triggering_actor_id">
+      <column name="triggering_actor_id"/>
+    </createIndex>
+
+    <addColumn tableName="workflow_job">
+      <column name="run_attempt" type="integer" defaultValueNumeric="1">
+        <constraints nullable="false"/>
+      </column>
+    </addColumn>
+    <dropUniqueConstraint tableName="workflow_job" constraintName="uq_workflow_job_run_id_job_key"/>
+    <addUniqueConstraint tableName="workflow_job" columnNames="run_id, run_attempt, job_key"
+        constraintName="uq_workflow_job_run_id_run_attempt_job_key"/>
+
+    <createTable tableName="workflow_run_attempt">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_workflow_run_attempt" nullable="false"/>
+      </column>
+      <column name="run_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_run_attempt_run_id"
+            references="workflow_run(id)" deleteCascade="true"/>
+      </column>
+      <column name="run_attempt" type="integer">
+        <constraints nullable="false"/>
+      </column>
+      <column name="conclusion" type="varchar(20)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="triggering_actor_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_workflow_run_attempt_triggering_actor_id"
+            references="account(id)"/>
+      </column>
+      <column name="run_started_at" type="timestamp with time zone"/>
+      <column name="completed_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="workflow_run_attempt" columnNames="run_id, run_attempt"
+        constraintName="uq_workflow_run_attempt_run_id_run_attempt"/>
+    <createIndex tableName="workflow_run_attempt"
+        indexName="ix_workflow_run_attempt_triggering_actor_id">
+      <column name="triggering_actor_id"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

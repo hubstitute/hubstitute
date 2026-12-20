@@ -4,7 +4,7 @@ import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.Paginator;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
-import eu.vnagy.hubstitute.core.github.model.ActionsListJobsForWorkflowRun200Response;
+import eu.vnagy.hubstitute.core.github.model.ActionsListJobsForWorkflowRunAttempt200Response;
 import eu.vnagy.hubstitute.core.github.model.ActionsListRepoWorkflows200Response;
 import eu.vnagy.hubstitute.core.github.model.ActionsListWorkflowRunsForRepo200Response;
 import eu.vnagy.hubstitute.core.github.model.Job;
@@ -142,8 +142,30 @@ public class ActionsController {
                 query.get("created"),
                 query.get("head_sha"),
                 query.get("check_suite_id")));
-    Paginator.Page<WorkflowRun> slice =
-        paginator.slice(found.runs(), query.get("per_page"), query.get("page"), request);
+    return page(found, query.get("per_page"), query.get("page"), request);
+  }
+
+  /**
+   * hubstitute's own, for the web UI (DESIGN.md §9): the runs an issue's or pull request's events
+   * triggered, newest first, as {@code GET …/actions/runs} lists runs.
+   */
+  @GetMapping("/_hubstitute/ui/api/repos/{owner}/{repo}/issues/{number}/runs")
+  public ResponseEntity<ActionsListWorkflowRunsForRepo200Response> issueRuns(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @PathVariable String number,
+      @RequestParam(name = "per_page", required = false) String perPage,
+      @RequestParam(required = false) String page,
+      @AuthenticationPrincipal AuthenticatedAccount caller,
+      HttpServletRequest request) {
+    WorkflowRuns.Runs found = runs.ofIssue(owner, repo, number, caller);
+    return page(found, perPage, page, request);
+  }
+
+  /** A page of runs, with its {@code Link} header. */
+  private ResponseEntity<ActionsListWorkflowRunsForRepo200Response> page(
+      WorkflowRuns.Runs found, String perPage, String page, HttpServletRequest request) {
+    Paginator.Page<WorkflowRun> slice = paginator.slice(found.runs(), perPage, page, request);
     return withLink(
         slice,
         new ActionsListWorkflowRunsForRepo200Response(
@@ -178,12 +200,48 @@ public class ActionsController {
     return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of());
   }
 
+  /** {@code actions/re-run-workflow}: {@code 201}; the run is {@code queued} again. */
+  @PostMapping(REPO + "/runs/{runId}/rerun")
+  public ResponseEntity<Map<String, Object>> rerun(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @PathVariable String runId,
+      @AuthenticationPrincipal AuthenticatedAccount caller) {
+    runs.rerun(owner, repo, runId, caller);
+    return ResponseEntity.status(HttpStatus.CREATED).body(Map.of());
+  }
+
+  /** {@code actions/get-workflow-run-attempt} */
+  @GetMapping(REPO + "/runs/{runId}/attempts/{attempt}")
+  public eu.vnagy.hubstitute.core.github.model.WorkflowRun getAttempt(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @PathVariable String runId,
+      @PathVariable String attempt,
+      @AuthenticationPrincipal AuthenticatedAccount caller) {
+    return representations.attempt(runs.attempt(owner, repo, runId, attempt, caller));
+  }
+
+  /** {@code actions/list-jobs-for-workflow-run-attempt} */
+  @GetMapping(REPO + "/runs/{runId}/attempts/{attempt}/jobs")
+  public ResponseEntity<ActionsListJobsForWorkflowRunAttempt200Response> listAttemptJobs(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @PathVariable String runId,
+      @PathVariable String attempt,
+      @RequestParam(name = "per_page", required = false) String perPage,
+      @RequestParam(required = false) String page,
+      @AuthenticationPrincipal AuthenticatedAccount caller,
+      HttpServletRequest request) {
+    return jobs(runs.attemptJobs(owner, repo, runId, attempt, caller), perPage, page, request);
+  }
+
   /**
-   * {@code actions/list-jobs-for-workflow-run}. Runs have one attempt, so {@code filter=latest} and
-   * {@code all} are the same.
+   * {@code actions/list-jobs-for-workflow-run}: the latest attempt's jobs, or with {@code
+   * filter=all} every attempt's.
    */
   @GetMapping(REPO + "/runs/{runId}/jobs")
-  public ResponseEntity<ActionsListJobsForWorkflowRun200Response> listJobs(
+  public ResponseEntity<ActionsListJobsForWorkflowRunAttempt200Response> listJobs(
       @PathVariable String owner,
       @PathVariable String repo,
       @PathVariable String runId,
@@ -195,11 +253,17 @@ public class ActionsController {
     if (filter != null && !filter.equals("latest") && !filter.equals("all")) {
       throw ApiException.validationFailed(ApiException.FieldError.invalid("Job", "filter"));
     }
-    List<WorkflowJob> all = runs.jobs(owner, repo, runId, caller);
+    return jobs(
+        runs.jobs(owner, repo, runId, "all".equals(filter), caller), perPage, page, request);
+  }
+
+  /** A page of jobs, with its {@code Link} header. */
+  private ResponseEntity<ActionsListJobsForWorkflowRunAttempt200Response> jobs(
+      List<WorkflowJob> all, String perPage, String page, HttpServletRequest request) {
     Paginator.Page<WorkflowJob> slice = paginator.slice(all, perPage, page, request);
     return withLink(
         slice,
-        new ActionsListJobsForWorkflowRun200Response(
+        new ActionsListJobsForWorkflowRunAttempt200Response(
             all.size(), slice.items().stream().map(representations::job).toList()));
   }
 

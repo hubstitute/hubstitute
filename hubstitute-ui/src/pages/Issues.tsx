@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { useChange, useGet } from '../hooks'
 import { Empty, ErrorBox, Field, Loading, State, Text, When } from '../components'
 import type { Comment, Issue } from '../types'
+import { IssueRuns } from './Actions'
 import { useRepoApi, useRepoPath } from './Repo'
 
 /** Open or closed, as the `state` query parameter says. */
@@ -145,6 +146,7 @@ export function IssuePage() {
         <Text>{issue.data.body}</Text>
       </div>
       <Comments number={issue.data.number} />
+      <IssueRuns number={issue.data.number} />
       <ErrorBox error={setState.error} />
       <button className="secondary" disabled={setState.isPending} onClick={() => setState.mutate(open ? 'closed' : 'open')}>
         {open ? 'Close issue' : 'Reopen issue'}

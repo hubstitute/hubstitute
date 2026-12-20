@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useChange, useGet } from '../hooks'
 import { Empty, ErrorBox, Field, Loading, State, Text, When } from '../components'
 import type { Branch, Pull } from '../types'
+import { IssueRuns } from './Actions'
 import { Comments, StateFilter } from './Issues'
 import { useRepo, useRepoApi, useRepoPath } from './Repo'
 
@@ -138,6 +139,7 @@ export function PullPage() {
         <Text>{p.body}</Text>
       </div>
       <Comments number={p.number} />
+      <IssueRuns number={p.number} />
       <div className="panel">
         {p.merged ? (
           <p>Merged {p.merged_at && <When at={p.merged_at} />}.</p>

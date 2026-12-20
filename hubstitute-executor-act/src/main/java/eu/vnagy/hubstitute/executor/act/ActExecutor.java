@@ -266,7 +266,8 @@ public class ActExecutor implements Executor {
             "GITHUB_GRAPHQL_URL=" + api + "/graphql",
             "GITHUB_REPOSITORY=" + run.repository(),
             "GITHUB_RUN_ID=" + run.runId(),
-            "GITHUB_RUN_NUMBER=" + run.runNumber())) {
+            "GITHUB_RUN_NUMBER=" + run.runNumber(),
+            "GITHUB_RUN_ATTEMPT=" + run.runAttempt())) {
       command.addAll(List.of("--env", env));
     }
     run.inputs().forEach((name, value) -> command.addAll(List.of("--input", name + "=" + value)));

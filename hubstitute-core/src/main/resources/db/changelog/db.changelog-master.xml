@@ -22,5 +22,7 @@
   <include file="changes/0011-labels.xml" relativeToChangelogFile="true"/>
   <include file="changes/0012-apps.xml" relativeToChangelogFile="true"/>
   <include file="changes/0013-push-and-pull-request-triggers.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0014-run-issue-number.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0015-run-attempts.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

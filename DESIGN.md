@@ -759,10 +759,12 @@ later extension. The SPI is designed so it can be added without changing executo
   whoever caused the event, and the executor gets GitHub's webhook payload: `action`, `issue` (as
   the REST API returns it), `comment`, `label` (for `labeled` and `unlabeled`), `changes` (for `edited`), `repository` and `sender`. A
   dispatch's payload has `inputs`, `ref`, `workflow`, `repository` and `sender`. Runs are created
-  in the transaction of the change. What a workflow's `GITHUB_TOKEN` does triggers nothing (§5),
+  in the transaction of the change. A run keeps its payload, and the number of the issue or pull
+  request it's about (its `issue`'s or `pull_request`'s), so that the web UI can list an issue's
+  runs (§9); runs from before that column were given it from their payloads. What a workflow's `GITHUB_TOKEN` does triggers nothing (§5),
   so workflows can't trigger themselves. Other activity types come with the features that cause
   them.
-- **Runs** are numbered per workflow and have one attempt. The run's name is the workflow's
+- **Runs** are numbered per workflow, and re-runs are attempts of them (below). The run's name is the workflow's
   name. Its **display title** is the workflow's `run-name`, evaluated when the run is made, or
   without one the event's default: the issue's title for `issues` and `issue_comment`, the
   workflow's name for a dispatch. hubstitute evaluates the part of the expression language that
@@ -781,7 +783,8 @@ later extension. The SPI is designed so it can be added without changing executo
   suites (the run stands in for its own) and no pull requests, so `check_suite_id` finds
   nothing and `exclude_pull_requests` changes nothing.
 - **Jobs and steps** come from the executor. hubstitute has no runners: jobs report runner `0`,
-  `hubstitute`. With one attempt, `filter=latest` and `filter=all` are the same.
+  `hubstitute`. A job belongs to an attempt of its run (`run_attempt`): the run's jobs are its
+  latest attempt's (`filter=latest`, the default), or all attempts' (`filter=all`).
 - **Logs** are plain text per job. `…/jobs/{id}/logs` answers `302` to
   `/_hubstitute/logs/{id}/{token}`, which needs no credentials: the random per-job token in the
   URL is the credential, like GitHub's signed log URLs.
@@ -792,6 +795,18 @@ later extension. The SPI is designed so it can be added without changing executo
   completes `cancelled` right away. Otherwise the request goes to the executor, and the answer
   is `202`. Once cancellation is requested, the run ends `cancelled`, and jobs or steps that fail
   meanwhile count as `cancelled` (stopping them is what made them fail).
+- **Re-runs** (`POST …/runs/{id}/rerun`, `201` with `{}`): a completed run starts its next
+  attempt, as on GitHub: the same run (ID, number, `created_at`), `run_attempt` counted up, back
+  to `queued`, with `triggering_actor` whoever re-ran it (`actor` stays). It runs with the event
+  payload, `GITHUB_REF`, `GITHUB_SHA` and workflow file of the first attempt (the run keeps its
+  ref and sha), and with the secrets and variables of now; the executor gets
+  `GITHUB_RUN_ATTEMPT`. A run that isn't completed can't be re-run (`403`, `This workflow run is
+  not completed.`). Re-running takes push access, as cancelling. The attempt that ended is kept
+  (conclusion, start, end, who started it): `…/runs/{id}/attempts/{n}` is the run as of that
+  attempt (the latest is the run itself), with `previous_attempt_url` pointing at the one before,
+  and `…/attempts/{n}/jobs` its jobs, whose logs stay readable. Re-running only failed jobs or one
+  job isn't supported: act runs whole workflows. Runs from before re-runs existed kept no ref or
+  sha; theirs are their head branch and head commit.
 
 ### Secrets and variables
 
@@ -916,7 +931,7 @@ GitHub URL has. (`/app` would clash with GitHub's `GET /app`.) Its pages have th
 
 - **What it does:** repositories (list, create, browse and edit files at any branch), issues
   (list, open, comment, close, reopen), pull requests (open, comment, merge, close), Actions
-  (runs and their jobs, steps and logs; dispatch; cancel), organisations (list; site admins
+  (runs and their jobs, steps and logs; dispatch; cancel; re-run, and earlier attempts), organisations (list; site admins
   create them) and tokens (create). Everything goes through the GitHub API with the user's
   access token, so the UI can do only what the API can. Markdown is shown as plain text.
 - **Logging in:** OIDC authorization code flow with PKCE, in the browser (oidc-client-ts), against
@@ -926,6 +941,12 @@ GitHub URL has. (`/app` would clash with GitHub's `GET /app`.) Its pages have th
   post-logout redirect URI. Every page needs a logged-in user: there's no anonymous browsing.
   Browsers only do PKCE's crypto on secure origins, so the UI must be served over https or from
   localhost (`*.localhost` included).
+- **An issue's runs:** the issue and pull request pages list the runs their events triggered
+  (`issues`, `issue_comment`, `pull_request`), old ones included, linked to the run pages. GitHub's
+  API can't answer that (a run doesn't say which issue it's about), so it's hubstitute's own
+  endpoint: `GET /_hubstitute/ui/api/repos/{owner}/{repo}/issues/{number}/runs`, newest first,
+  paginated and shaped as `GET …/actions/runs`. Unlike the rest of `/_hubstitute`, it's for
+  anyone who can read the repository (others get `404`, as for the repository).
 - **Other origins:** the UI may be opened on another origin than the external URL (e.g.
   `hubstitute.localhost` in front of a plain-http `github.localtest.me`). Its API calls are
   same-origin, but log downloads redirect to the external URL, as GitHub's redirect to its storage.

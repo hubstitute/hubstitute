@@ -10,6 +10,11 @@ import java.util.Optional;
 @org.springframework.stereotype.Repository
 public class WorkflowRepository {
 
+  /** A job's fields, without its log. */
+  private static final String JOB_FIELDS =
+      "id, runAttempt, jobKey, name, status, conclusion, startedAt, completedAt, logToken,"
+          + " createdAt";
+
   private final Database database;
 
   public WorkflowRepository(Database database) {
@@ -87,6 +92,18 @@ public class WorkflowRepository {
     return query.orderBy("id desc").findList();
   }
 
+  /** The runs an issue's or pull request's events triggered, newest first. */
+  public List<WorkflowRun> runsOfIssue(Repo repo, int number) {
+    return database
+        .find(WorkflowRun.class)
+        .fetch("workflow")
+        .where()
+        .eq("repository", repo)
+        .eq("issueNumber", number)
+        .orderBy("id desc")
+        .findList();
+  }
+
   public Optional<WorkflowRun> run(Repo repo, long id) {
     return database
         .find(WorkflowRun.class)
@@ -105,11 +122,29 @@ public class WorkflowRepository {
     database.save(run);
   }
 
-  /** The run's jobs, in the order they started, with their steps. */
+  /** The jobs of the run's latest attempt, in the order they started, with their steps. */
   public List<WorkflowJob> jobs(WorkflowRun run) {
+    return jobs(run, run.getRunAttempt());
+  }
+
+  /** The jobs of one of the run's attempts, in the order they started, with their steps. */
+  public List<WorkflowJob> jobs(WorkflowRun run, int attempt) {
     return database
         .find(WorkflowJob.class)
-        .select("id, jobKey, name, status, conclusion, startedAt, completedAt, logToken, createdAt")
+        .select(JOB_FIELDS)
+        .fetch("steps")
+        .where()
+        .eq("run", run)
+        .eq("runAttempt", attempt)
+        .orderBy("id")
+        .findList();
+  }
+
+  /** The jobs of all the run's attempts, oldest first. */
+  public List<WorkflowJob> allJobs(WorkflowRun run) {
+    return database
+        .find(WorkflowJob.class)
+        .select(JOB_FIELDS)
         .fetch("steps")
         .where()
         .eq("run", run)
@@ -120,7 +155,7 @@ public class WorkflowRepository {
   public Optional<WorkflowJob> job(Repo repo, long id) {
     return database
         .find(WorkflowJob.class)
-        .select("id, jobKey, name, status, conclusion, startedAt, completedAt, logToken, createdAt")
+        .select(JOB_FIELDS)
         .fetch("run")
         .fetch("steps")
         .where()
@@ -129,14 +164,31 @@ public class WorkflowRepository {
         .findOneOrEmpty();
   }
 
+  /** A job of the run's latest attempt. */
   public Optional<WorkflowJob> job(WorkflowRun run, String key) {
     return database
         .find(WorkflowJob.class)
-        .select("id, jobKey, name, status, conclusion, startedAt, completedAt, logToken, createdAt")
+        .select(JOB_FIELDS)
         .fetch("steps")
         .where()
         .eq("run", run)
+        .eq("runAttempt", run.getRunAttempt())
         .eq("jobKey", key)
+        .findOneOrEmpty();
+  }
+
+  public void save(WorkflowRunAttempt attempt) {
+    database.save(attempt);
+  }
+
+  /** An earlier attempt of the run, as it ended. */
+  public Optional<WorkflowRunAttempt> attempt(WorkflowRun run, int attempt) {
+    return database
+        .find(WorkflowRunAttempt.class)
+        .fetch("triggeringActor")
+        .where()
+        .eq("run", run)
+        .eq("runAttempt", attempt)
         .findOneOrEmpty();
   }
 

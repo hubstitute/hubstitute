@@ -9,26 +9,32 @@ import { useRepo, useRepoApi, useRepoPath } from './Repo'
 /** Runs that aren't done yet get refreshed. */
 const POLL = 3000
 
+/** How often an issue's runs are looked for while none is running. */
+const IDLE_POLL = 15000
+
 function Status({ status, conclusion }: { status: string; conclusion: string | null }) {
   const shown = status === 'completed' ? (conclusion ?? 'completed') : status
   return <span className={`state run-${shown}`}>{shown.replace(/_/g, ' ')}</span>
 }
 
-export function Runs() {
-  const api = useRepoApi()
+type RunsPage = { total_count: number; workflow_runs: Run[] }
+
+/**
+ * A list of runs from `path`, refreshed while any of them hasn't completed (and every `idle`
+ * milliseconds otherwise, if given).
+ */
+function RunList({ path, empty, idle }: { path: string; empty: string; idle?: number }) {
   const base = useRepoPath()
-  const runs = useGet<{ total_count: number; workflow_runs: Run[] }>(`${api}/actions/runs?per_page=50`, {
-    refetchInterval: (data) => (data?.workflow_runs.some((run) => run.status !== 'completed') ? POLL : false),
+  const runs = useGet<RunsPage>(path, {
+    refetchInterval: (data) => (data?.workflow_runs.some((run) => run.status !== 'completed') ? POLL : (idle ?? false)),
   })
   return (
-    <section>
-      <Dispatch />
-      <h2>Workflow runs</h2>
+    <>
       <ErrorBox error={runs.error} />
       {runs.isPending ? (
         <Loading />
       ) : runs.data?.workflow_runs.length === 0 ? (
-        <Empty>No workflow runs yet.</Empty>
+        <Empty>{empty}</Empty>
       ) : (
         <ul className="list" aria-label="Workflow runs">
           {runs.data?.workflow_runs.map((run) => (
@@ -45,6 +51,32 @@ export function Runs() {
           ))}
         </ul>
       )}
+    </>
+  )
+}
+
+export function Runs() {
+  const api = useRepoApi()
+  return (
+    <section>
+      <Dispatch />
+      <h2>Workflow runs</h2>
+      <RunList path={`${api}/actions/runs?per_page=50`} empty="No workflow runs yet." />
+    </section>
+  )
+}
+
+/**
+ * The runs an issue's or pull request's events triggered. GitHub's API can't tell, so this is
+ * hubstitute's own endpoint (DESIGN.md §9).
+ */
+export function IssueRuns({ number }: { number: number }) {
+  const api = useRepoApi()
+  return (
+    <section>
+      <h3>Workflow runs</h3>
+      {/* A comment or an edit can start runs at any time: look now and then. */}
+      <RunList path={`/_hubstitute/ui/api${api}/issues/${number}/runs?per_page=100`} empty="No workflow runs." idle={IDLE_POLL} />
     </section>
   )
 }
@@ -105,21 +137,32 @@ function Dispatch() {
 export function RunPage() {
   const api = useRepoApi()
   const { id } = useParams()
+  // An earlier attempt to look at; the latest by default.
+  const [chosen, setChosen] = useState<number | null>(null)
   const running = (status: string | undefined) => (status && status !== 'completed' ? POLL : false)
-  const run = useGet<Run>(`${api}/actions/runs/${id}`, { refetchInterval: (data) => running(data?.status) })
-  const jobs = useGet<{ jobs: Job[] }>(`${api}/actions/runs/${id}/jobs`, {
-    refetchInterval: () => running(run.data?.status),
+  const latest = useGet<Run>(`${api}/actions/runs/${id}`, { refetchInterval: (data) => running(data?.status) })
+  const attempt = chosen !== null && latest.data && chosen < latest.data.run_attempt ? chosen : null
+  const earlier = useGet<Run>(attempt === null ? null : `${api}/actions/runs/${id}/attempts/${attempt}`)
+  const jobsPath = attempt === null ? `${api}/actions/runs/${id}/jobs` : `${api}/actions/runs/${id}/attempts/${attempt}/jobs`
+  const jobs = useGet<{ jobs: Job[] }>(jobsPath, {
+    refetchInterval: () => (attempt === null ? running(latest.data?.status) : false),
   })
   const cancel = useChange(() => ({ method: 'POST', path: `${api}/actions/runs/${id}/cancel`, body: {} }), [
     `${api}/actions`,
   ])
-  if (run.error) {
-    return <ErrorBox error={run.error} />
+  const rerun = useChange(
+    () => ({ method: 'POST', path: `${api}/actions/runs/${id}/rerun`, body: {} }),
+    [`${api}/actions`],
+    () => setChosen(null),
+  )
+  if (latest.error) {
+    return <ErrorBox error={latest.error} />
   }
-  if (!run.data) {
+  const r = attempt === null ? latest.data : earlier.data
+  if (!latest.data || !r) {
     return <Loading />
   }
-  const r = run.data
+  const attempts = Array.from({ length: latest.data.run_attempt }, (_, i) => i + 1)
   return (
     <article>
       <h2>
@@ -128,16 +171,32 @@ export function RunPage() {
       <div className="toolbar">
         <Status status={r.status} conclusion={r.conclusion} />
         <span className="muted small">
-          {r.event} on {r.head_branch} at <code>{r.head_sha.slice(0, 7)}</code> · <When at={r.created_at} /> by{' '}
-          {r.actor.login}
+          Attempt #{r.run_attempt} · {r.event} on {r.head_branch} at <code>{r.head_sha.slice(0, 7)}</code> ·{' '}
+          <When at={r.created_at} /> by {r.triggering_actor?.login ?? r.actor.login}
         </span>
-        {r.status !== 'completed' && (
+        {attempts.length > 1 && (
+          <Field label="Attempt">
+            <select value={r.run_attempt} onChange={(event) => setChosen(Number(event.target.value))}>
+              {attempts.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {attempt === null && r.status !== 'completed' && (
           <button className="secondary" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel run
           </button>
         )}
+        {attempt === null && r.status === 'completed' && (
+          <button className="secondary" disabled={rerun.isPending} onClick={() => rerun.mutate()}>
+            Re-run all jobs
+          </button>
+        )}
       </div>
-      <ErrorBox error={cancel.error ?? jobs.error} />
+      <ErrorBox error={cancel.error ?? rerun.error ?? earlier.error ?? jobs.error} />
       {jobs.data?.jobs.length === 0 && <Empty>No jobs yet.</Empty>}
       {jobs.data?.jobs.map((job) => <JobPanel key={job.id} job={job} />)}
     </article>

@@ -61,7 +61,10 @@ actions/list-workflow-runs-for-repo
 actions/list-workflow-runs
 actions/get-workflow-run
 actions/cancel-workflow-run
+actions/re-run-workflow
+actions/get-workflow-run-attempt
 actions/list-jobs-for-workflow-run
+actions/list-jobs-for-workflow-run-attempt
 actions/get-job-for-workflow-run
 actions/download-job-logs-for-workflow-run
 actions/get-repo-public-key

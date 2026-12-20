@@ -26,7 +26,7 @@ import java.util.List;
 @Entity
 @Table(
     name = "workflow_job",
-    uniqueConstraints = @UniqueConstraint(columnNames = {"run_id", "job_key"}))
+    uniqueConstraints = @UniqueConstraint(columnNames = {"run_id", "run_attempt", "job_key"}))
 public class WorkflowJob {
 
   /** Numeric, because GitHub's API exposes job IDs as integers (DESIGN.md §6). */
@@ -37,6 +37,10 @@ public class WorkflowJob {
   @ManyToOne(optional = false)
   @JoinColumn(name = "run_id")
   private WorkflowRun run;
+
+  /** The attempt of the run the job is part of. */
+  @Column(nullable = false)
+  private int runAttempt;
 
   /** What the executor calls the job. */
   @Column(nullable = false, length = 255)
@@ -72,6 +76,7 @@ public class WorkflowJob {
   public WorkflowJob(
       WorkflowRun run, String jobKey, String name, Instant startedAt, String logToken) {
     this.run = run;
+    this.runAttempt = run.getRunAttempt();
     this.jobKey = jobKey;
     this.name = name;
     this.startedAt = startedAt;
@@ -84,6 +89,10 @@ public class WorkflowJob {
 
   public WorkflowRun getRun() {
     return run;
+  }
+
+  public int getRunAttempt() {
+    return runAttempt;
   }
 
   public String getJobKey() {

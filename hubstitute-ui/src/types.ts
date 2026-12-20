@@ -104,6 +104,9 @@ export interface Run {
   head_sha: string
   created_at: string
   actor: User
+  /** Who started the latest attempt: the actor, or who re-ran it. */
+  triggering_actor?: User
+  run_attempt: number
   path: string
 }
 

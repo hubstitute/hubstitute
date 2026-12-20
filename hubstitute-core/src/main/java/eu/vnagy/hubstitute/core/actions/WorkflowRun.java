@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import tools.jackson.databind.JsonNode;
 
 /**
  * A run of a workflow: {@code queued}, then {@code in_progress}, then {@code completed} with a
@@ -44,6 +45,10 @@ public class WorkflowRun {
   @Column(nullable = false)
   private int runNumber;
 
+  /** Counts the run's re-runs up: the run is its latest attempt. */
+  @Column(nullable = false)
+  private int runAttempt = 1;
+
   /** The workflow's name when the run was created. */
   @Column(nullable = false, length = 255)
   private String name;
@@ -71,10 +76,29 @@ public class WorkflowRun {
   @JoinColumn(name = "actor_id")
   private Account actor;
 
+  /** Who started the latest attempt, if not {@link #actor}: who re-ran it. */
+  @ManyToOne
+  @JoinColumn(name = "triggering_actor_id")
+  private Account triggeringActor;
+
+  /** {@code GITHUB_REF}; runs from before it was kept have none. */
+  @Column(length = 255)
+  private String ref;
+
+  /** {@code GITHUB_SHA}; runs from before it was kept have none. */
+  @Column(length = 40)
+  private String sha;
+
   /** For a {@code pull_request} run, its pull request. */
   @ManyToOne
   @JoinColumn(name = "pull_request_id")
   private PullRequest pullRequest;
+
+  /**
+   * The issue or pull request whose event triggered the run ({@code issues}, {@code issue_comment},
+   * {@code pull_request}, …); {@code null} for other runs.
+   */
+  private Integer issueNumber;
 
   /** The dispatch's inputs, as a JSON object. */
   @Column(nullable = false, length = 65536)
@@ -120,6 +144,68 @@ public class WorkflowRun {
     this.actor = actor;
     this.inputs = inputs;
     this.eventPayload = eventPayload;
+  }
+
+  /**
+   * The number of the issue or pull request an event payload is about: its {@code issue}'s, or its
+   * {@code pull_request}'s; {@code null} if it's about neither.
+   */
+  static Integer issueNumber(JsonNode payload) {
+    for (String about : new String[] {"issue", "pull_request"}) {
+      JsonNode number = payload.path(about).path("number");
+      if (number.isIntegralNumber()) {
+        return number.intValue();
+      }
+    }
+    return null;
+  }
+
+  void setRefAndSha(String ref, String sha) {
+    this.ref = ref;
+    this.sha = sha;
+  }
+
+  /**
+   * {@code GITHUB_REF}: the full ref the run is for. Runs from before it was kept had a branch's
+   * ({@code head_branch}).
+   */
+  public String getRef() {
+    return ref != null ? ref : org.eclipse.jgit.lib.Constants.R_HEADS + headBranch;
+  }
+
+  /** {@code GITHUB_SHA}: the commit the run runs; {@code head_sha} for runs from before. */
+  public String getSha() {
+    return sha != null ? sha : headSha;
+  }
+
+  public int getRunAttempt() {
+    return runAttempt;
+  }
+
+  /** Who started the latest attempt: its actor, or who re-ran it. */
+  public Account getTriggeringActor() {
+    return triggeringActor != null ? triggeringActor : actor;
+  }
+
+  /**
+   * The run's next attempt, started by {@code by}: {@code queued} again, as if new. The caller
+   * keeps the attempt that ended ({@link WorkflowRunAttempt}).
+   */
+  void rerun(Account by) {
+    this.runAttempt++;
+    this.triggeringActor = by;
+    this.status = QUEUED;
+    this.conclusion = null;
+    this.cancelRequested = false;
+    this.runStartedAt = null;
+  }
+
+  public Integer getIssueNumber() {
+    return issueNumber;
+  }
+
+  void setIssueNumber(Integer issueNumber) {
+    this.issueNumber = issueNumber;
   }
 
   public PullRequest getPullRequest() {

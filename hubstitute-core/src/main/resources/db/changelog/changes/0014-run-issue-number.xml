@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- The issue or pull request whose event triggered a run (DESIGN.md §8). -->
+  <changeSet id="0014-run-issue-number" author="vilmos.nagy">
+    <addColumn tableName="workflow_run">
+      <column name="issue_number" type="integer"/>
+    </addColumn>
+    <createIndex tableName="workflow_run" indexName="ix_workflow_run_issue_number">
+      <column name="repository_id"/>
+      <column name="issue_number"/>
+    </createIndex>
+  </changeSet>
+
+  <!-- Older runs: from the event payload they kept. In Java, as reading JSON in SQL isn't
+       database-independent. -->
+  <changeSet id="0014-run-issue-number-backfill" author="vilmos.nagy">
+    <customChange class="eu.vnagy.hubstitute.core.actions.RunIssueNumberBackfill"/>
+  </changeSet>
+
+</databaseChangeLog>

@@ -54,4 +54,78 @@ class ActionsUiTest extends UiTest {
     assertThat(run.get("conclusion").asString()).isEqualTo("cancelled");
     assertThat(run.get("actor").get("login").asString()).isEqualTo(alice.username());
   }
+
+  @Test
+  void anIssueShowsTheRunsItTriggered() {
+    KeycloakUsers.User alice = KeycloakUsers.create("alice", false);
+    String repo = "/repos/" + alice.username() + "/example-repo";
+    api().post("/user/repos", json("name", "example-repo", "auto_init", true), bearer(alice));
+    addWorkflow(
+        repo,
+        alice,
+        "name: Triage\non: issues\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps: []\n");
+    api().post(repo + "/issues", json("title", "Please triage"), bearer(alice));
+    api().post(repo + "/issues", json("title", "Another"), bearer(alice));
+
+    logIn(alice, repo.substring(1) + "/issues/1");
+
+    var runs = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Workflow runs"));
+    expect(runs.getByRole(AriaRole.LISTITEM)).hasCount(1);
+    expect(runs).containsText("queued");
+    expect(runs).containsText("issues");
+    runs.getByRole(AriaRole.LINK).click();
+    expect(heading("Please triage Triage #1")).isVisible();
+  }
+
+  @Test
+  void aCompletedRunIsReRunAndItsEarlierAttemptStaysVisible() {
+    KeycloakUsers.User alice = KeycloakUsers.create("alice", false);
+    String repo = "/repos/" + alice.username() + "/example-repo";
+    api().post("/user/repos", json("name", "example-repo", "auto_init", true), bearer(alice));
+    addWorkflow(
+        repo,
+        alice,
+        "name: CI\non: workflow_dispatch\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps: []\n");
+    long id =
+        api()
+            .post(repo + "/actions/workflows/ci.yml/dispatches", json("ref", "main"), bearer(alice))
+            .json()
+            .get("workflow_run_id")
+            .asLong();
+    api().post(repo + "/actions/runs/" + id + "/cancel", "{}", bearer(alice));
+
+    logIn(alice, repo.substring(1) + "/actions/runs/" + id);
+    expect(page.getByText("cancelled").first()).isVisible();
+    button("Re-run all jobs").click();
+
+    expect(page.getByText("Attempt #2")).isVisible();
+    expect(page.getByText("queued").first()).isVisible();
+    expect(button("Re-run all jobs")).not().isVisible();
+    assertThat(
+            api()
+                .get(repo + "/actions/runs/" + id, bearer(alice))
+                .json()
+                .get("run_attempt")
+                .asInt())
+        .isEqualTo(2);
+
+    field("Attempt").selectOption("1");
+    expect(page.getByText("Attempt #1")).isVisible();
+    expect(page.getByText("cancelled").first()).isVisible();
+  }
+
+  /** Commits a workflow file through the contents API. */
+  private static void addWorkflow(String repo, KeycloakUsers.User user, String content) {
+    String encoded =
+        java.util.Base64.getEncoder()
+            .encodeToString(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(
+            api()
+                .put(
+                    repo + "/contents/.github/workflows/ci.yml",
+                    json("message", "Add a workflow", "content", encoded),
+                    bearer(user))
+                .status())
+        .isEqualTo(201);
+  }
 }
