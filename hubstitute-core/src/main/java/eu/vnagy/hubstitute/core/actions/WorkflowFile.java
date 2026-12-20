@@ -14,11 +14,13 @@ import org.yaml.snakeyaml.error.YAMLException;
  * inputs it can be dispatched. Running it is the executor's business.
  *
  * @param name the workflow's {@code name}, or its path if it has none (as on GitHub)
+ * @param runName its {@code run-name}, unevaluated; {@code null} without one
  * @param on the events in {@code on}, each with its configuration ({@code types}, filters, …): an
  *     empty map where the event is named without one (the string and list forms of {@code on})
  * @param inputs {@code workflow_dispatch}'s inputs, in file order
  */
-public record WorkflowFile(String name, Map<String, Map<?, ?>> on, Map<String, Input> inputs) {
+public record WorkflowFile(
+    String name, String runName, Map<String, Map<?, ?>> on, Map<String, Input> inputs) {
 
   static final String DISPATCH = "workflow_dispatch";
 
@@ -53,10 +55,10 @@ public record WorkflowFile(String name, Map<String, Map<?, ?>> on, Map<String, I
     try {
       document = new Yaml(new SafeConstructor(new LoaderOptions())).load(content);
     } catch (YAMLException e) {
-      return new WorkflowFile(path, Map.of(), Map.of());
+      return new WorkflowFile(path, null, Map.of(), Map.of());
     }
     if (!(document instanceof Map<?, ?> workflow)) {
-      return new WorkflowFile(path, Map.of(), Map.of());
+      return new WorkflowFile(path, null, Map.of(), Map.of());
     }
     String name = workflow.get("name") instanceof String n && !n.isBlank() ? n : path;
     // YAML 1.1 reads a bare "on" as true.
@@ -84,6 +86,7 @@ public record WorkflowFile(String name, Map<String, Map<?, ?>> on, Map<String, I
                 defaultValue == null ? null : String.valueOf(defaultValue)));
       });
     }
-    return new WorkflowFile(name, on, inputs);
+    String runName = workflow.get("run-name") instanceof String r && !r.isBlank() ? r : null;
+    return new WorkflowFile(name, runName, on, inputs);
   }
 }

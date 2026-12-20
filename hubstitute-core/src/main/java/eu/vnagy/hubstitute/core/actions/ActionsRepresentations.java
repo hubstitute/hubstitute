@@ -108,7 +108,7 @@ public class ActionsRepresentations {
         repository,
         repository,
         Math.toIntExact(run.getRepository().getId()),
-        run.getName());
+        run.getDisplayTitle());
   }
 
   private static NullableSimpleCommit headCommit(WorkflowRuns.HeadCommit c) {

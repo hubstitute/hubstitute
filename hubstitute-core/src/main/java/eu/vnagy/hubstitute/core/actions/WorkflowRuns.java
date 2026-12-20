@@ -255,11 +255,13 @@ public class WorkflowRuns {
                 storage.defaultBranch(repo.getId()),
                 false)));
     payload.set("sender", jsonMapper.valueToTree(users.simpleUser(actor)));
+    int runNumber = rows.nextRunNumber(workflow.getId());
     WorkflowRun run =
         new WorkflowRun(
             workflow,
-            rows.nextRunNumber(workflow.getId()),
+            runNumber,
             file.name(),
+            displayTitle(file, event, head, actor, runNumber, inputs, payload),
             event,
             head.branch(),
             head.sha(),
@@ -279,6 +281,52 @@ public class WorkflowRuns {
                   }
                 }));
     return run;
+  }
+
+  /**
+   * The run's title: its {@code run-name}, evaluated with the {@code github} and {@code inputs}
+   * contexts, or, without one or if it doesn't evaluate, the event's default: the issue's title for
+   * issue events, the workflow's name otherwise.
+   */
+  private String displayTitle(
+      WorkflowFile file,
+      String event,
+      Head head,
+      Account actor,
+      int runNumber,
+      Map<String, String> inputs,
+      ObjectNode payload) {
+    JsonNode issue = payload.path("issue").path("title");
+    String fallback = issue.isString() ? issue.stringValue() : file.name();
+    if (file.runName() == null) {
+      return fallback;
+    }
+    ObjectNode github = JSON.createObjectNode();
+    github.put("event_name", event);
+    github.set("event", payload);
+    github.put("actor", actor.getLogin());
+    github.put("actor_id", String.valueOf(actor.getId()));
+    github.put("triggering_actor", actor.getLogin());
+    github.put("repository", payload.path("repository").path("full_name").asString());
+    github.put("repository_id", payload.path("repository").path("id").asString());
+    github.put(
+        "repository_owner", payload.path("repository").path("owner").path("login").asString());
+    github.put("ref", head.ref());
+    github.put("ref_name", org.eclipse.jgit.lib.Repository.shortenRefName(head.ref()));
+    github.put("ref_type", head.ref().startsWith(Constants.R_TAGS) ? "tag" : "branch");
+    github.put("sha", head.sha());
+    github.put("workflow", file.name());
+    github.put("run_number", String.valueOf(runNumber));
+    github.put("run_attempt", "1");
+    github.put("server_url", properties.externalUrl().toString());
+    try {
+      String title =
+          Expressions.interpolate(
+              file.runName(), Map.of("github", github, "inputs", JSON.valueToTree(inputs)));
+      return title.isBlank() ? fallback : title;
+    } catch (Expressions.InvalidExpression e) {
+      return fallback;
+    }
   }
 
   /** The default branch and where it points; empty for a repository without commits. */

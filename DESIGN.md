@@ -662,8 +662,21 @@ later extension. The SPI is designed so it can be added without changing executo
   in the transaction of the change. What a workflow's `GITHUB_TOKEN` does triggers nothing (§5),
   so workflows can't trigger themselves. Other activity types come with the features that cause
   them.
-- **Runs** are numbered per workflow and have one attempt. The run's name and display title are
-  the workflow's name. `status` filters on a status or a conclusion; `created` takes GitHub's
+- **Runs** are numbered per workflow and have one attempt. The run's name is the workflow's
+  name. Its **display title** is the workflow's `run-name`, evaluated when the run is made, or
+  without one the event's default: the issue's title for `issues` and `issue_comment`, the
+  workflow's name for a dispatch. hubstitute evaluates the part of the expression language that
+  `run-name` needs: `${{ }}` interpolation, the `github` and `inputs` contexts, literals,
+  property access (`.` and `['…']`, no array indexes or `*`), `! == != < <= > >= && ||`, and
+  `format`, `contains`, `startsWith`, `endsWith`, `toJSON`, with GitHub's coercions (missing
+  values are `null` and interpolate as nothing; string comparisons ignore case). `github` has
+  `event_name`, `event` (the payload), `actor`, `actor_id`, `triggering_actor`, `repository`,
+  `repository_id`, `repository_owner`, `ref`, `ref_name`, `ref_type`, `sha`, `workflow`,
+  `run_number`, `run_attempt` and `server_url`; not `run_id`, which doesn't exist yet. GitHub
+  rejects a workflow whose `run-name` doesn't parse; hubstitute doesn't validate workflows (the
+  executor does), so such a run, or one whose title is blank, is titled by the default. Titles are
+  cut at 1024 characters.
+  `status` filters on a status or a conclusion; `created` takes GitHub's
   date syntax (`>=`, `<`, `a..b`, a date standing for its whole UTC day). Runs have no check
   suites (the run stands in for its own) and no pull requests, so `check_suite_id` finds
   nothing and `exclude_pull_requests` changes nothing.

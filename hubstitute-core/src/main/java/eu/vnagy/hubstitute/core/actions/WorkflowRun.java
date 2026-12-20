@@ -47,6 +47,10 @@ public class WorkflowRun {
   @Column(nullable = false, length = 255)
   private String name;
 
+  /** What the run's list shows: its {@code run-name}, evaluated, or the event's default. */
+  @Column(nullable = false, length = 1024)
+  private String displayTitle;
+
   @Column(nullable = false, length = 50)
   private String event;
 
@@ -91,6 +95,7 @@ public class WorkflowRun {
       Workflow workflow,
       int runNumber,
       String name,
+      String displayTitle,
       String event,
       String headBranch,
       String headSha,
@@ -101,12 +106,18 @@ public class WorkflowRun {
     this.workflow = workflow;
     this.runNumber = runNumber;
     this.name = name;
+    this.displayTitle =
+        displayTitle.length() > 1024 ? displayTitle.substring(0, 1024) : displayTitle;
     this.event = event;
     this.headBranch = headBranch;
     this.headSha = headSha;
     this.actor = actor;
     this.inputs = inputs;
     this.eventPayload = eventPayload;
+  }
+
+  public String getDisplayTitle() {
+    return displayTitle;
   }
 
   public Long getId() {
