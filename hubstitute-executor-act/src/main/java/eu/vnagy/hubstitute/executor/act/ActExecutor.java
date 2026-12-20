@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -61,15 +63,17 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *       {@code github.com}, {@code *.ghe.com} and {@code *.localhost}, which they take for GitHub
  *       Enterprise Server.
  *   <li>{@code artifact-server-addr} and {@code cache-server-addr}: where act's artifact and cache
- *       servers listen, which jobs must reach (default act's: {@code 127.0.0.1} for the artifact
- *       server with the host's network, the host's outbound address otherwise)
+ *       servers listen, which jobs must reach (default act's: {@code 127.0.0.1} with the host's
+ *       network on Linux and no service containers, the host's outbound address otherwise)
  * </ul>
  *
  * <p>act's artifact server serves {@code actions/upload-artifact} and {@code
- * actions/download-artifact} (v4); each run gets its own, on a free port, storing into the run's
- * directory, so artifacts go with the run. act's cache server serves {@code actions/cache}, with a
- * directory per repository under the data directory's {@code actions/cache}, so caches last between
- * runs but aren't shared between repositories.
+ * actions/download-artifact} (v4 to v6); each run gets its own, on a free port, storing into the
+ * run's directory, so artifacts go with the run. Jobs reach it through an {@link
+ * ArtifactServerProxy}, on the artifact server's address, while act's listens on {@code 127.0.0.1}.
+ * act's cache server serves {@code actions/cache}, with a directory per repository under the data
+ * directory's {@code actions/cache}, so caches last between runs but aren't shared between
+ * repositories.
  */
 public class ActExecutor implements Executor {
 
@@ -218,91 +222,136 @@ public class ActExecutor implements Executor {
     Path secrets = Files.writeString(directory.resolve("secrets"), dotenv(secretValues));
     Path variables = Files.writeString(directory.resolve("variables"), dotenv(run.variables()));
 
-    List<String> command = new ArrayList<>();
-    command.addAll(
-        List.of(
-            binary,
-            run.event(),
-            "--workflows",
-            run.workflowPath(),
-            "--eventpath",
-            event.toString(),
-            "--json",
-            "--artifact-server-path",
-            Files.createDirectories(directory.resolve("artifacts")).toString(),
-            "--artifact-server-port",
-            String.valueOf(freePort()),
-            "--cache-server-path",
-            Files.createDirectories(caches.resolve(String.valueOf(run.repositoryId()))).toString(),
-            "--rm",
-            "--container-daemon-socket",
-            "-",
-            "--pull=" + pull,
-            "--secret-file",
-            secrets.toString(),
-            "--var-file",
-            variables.toString(),
-            "--actor",
-            run.actor()));
-    for (String platform : platforms) {
-      command.addAll(List.of("--platform", platform));
-    }
-    if (network != null) {
-      command.addAll(List.of("--network", network));
-    }
-    if (!containerOptions.isEmpty()) {
-      command.addAll(List.of("--container-options", String.join(" ", containerOptions)));
-    }
-    if (artifactServerAddr != null) {
-      command.addAll(List.of("--artifact-server-addr", artifactServerAddr));
-    }
-    if (cacheServerAddr != null) {
-      command.addAll(List.of("--cache-server-addr", cacheServerAddr));
-    }
-    for (String env :
-        List.of(
-            "GITHUB_SERVER_URL=" + base,
-            "GITHUB_API_URL=" + api,
-            "GITHUB_GRAPHQL_URL=" + api + "/graphql",
-            "GITHUB_REPOSITORY=" + run.repository(),
-            "GITHUB_RUN_ID=" + run.runId(),
-            "GITHUB_RUN_NUMBER=" + run.runNumber(),
-            "GITHUB_RUN_ATTEMPT=" + run.runAttempt())) {
-      command.addAll(List.of("--env", env));
-    }
-    run.inputs().forEach((name, value) -> command.addAll(List.of("--input", name + "=" + value)));
-    actions.forEach(
-        (action, clone) -> command.addAll(List.of("--local-repository", action + "=" + clone)));
+    int artifactPort = freePort();
+    try (ArtifactServerProxy artifacts =
+        new ArtifactServerProxy(artifactAddress(run.workflow()), artifactPort)) {
+      List<String> command = new ArrayList<>();
+      command.addAll(
+          List.of(
+              binary,
+              run.event(),
+              "--workflows",
+              run.workflowPath(),
+              "--eventpath",
+              event.toString(),
+              "--json",
+              "--artifact-server-path",
+              Files.createDirectories(directory.resolve("artifacts")).toString(),
+              "--artifact-server-addr",
+              "127.0.0.1",
+              "--artifact-server-port",
+              String.valueOf(artifactPort),
+              "--cache-server-path",
+              Files.createDirectories(caches.resolve(String.valueOf(run.repositoryId())))
+                  .toString(),
+              "--rm",
+              "--container-daemon-socket",
+              "-",
+              "--pull=" + pull,
+              "--secret-file",
+              secrets.toString(),
+              "--var-file",
+              variables.toString(),
+              "--actor",
+              run.actor()));
+      for (String platform : platforms) {
+        command.addAll(List.of("--platform", platform));
+      }
+      if (network != null) {
+        command.addAll(List.of("--network", network));
+      }
+      if (!containerOptions.isEmpty()) {
+        command.addAll(List.of("--container-options", String.join(" ", containerOptions)));
+      }
+      if (cacheServerAddr != null) {
+        command.addAll(List.of("--cache-server-addr", cacheServerAddr));
+      }
+      for (String env :
+          List.of(
+              "GITHUB_SERVER_URL=" + base,
+              "GITHUB_API_URL=" + api,
+              "GITHUB_GRAPHQL_URL=" + api + "/graphql",
+              "GITHUB_REPOSITORY=" + run.repository(),
+              "GITHUB_RUN_ID=" + run.runId(),
+              "GITHUB_RUN_NUMBER=" + run.runNumber(),
+              "GITHUB_RUN_ATTEMPT=" + run.runAttempt())) {
+        command.addAll(List.of("--env", env));
+      }
+      run.inputs().forEach((name, value) -> command.addAll(List.of("--input", name + "=" + value)));
+      actions.forEach(
+          (action, clone) -> command.addAll(List.of("--local-repository", action + "=" + clone)));
 
-    ProcessBuilder builder =
-        new ProcessBuilder(command)
-            .directory(workspace.toFile())
-            .redirectErrorStream(true)
-            .redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")));
-    if (dockerHost != null) {
-      builder.environment().put("DOCKER_HOST", dockerHost);
-    }
-    Running state = running.get(run.runId());
-    Process process;
-    synchronized (state) {
-      if (state.cancelled) {
-        return Conclusion.CANCELLED;
+      ProcessBuilder builder =
+          new ProcessBuilder(command)
+              .directory(workspace.toFile())
+              .redirectErrorStream(true)
+              .redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")));
+      if (dockerHost != null) {
+        builder.environment().put("DOCKER_HOST", dockerHost);
       }
-      process = builder.start();
-      state.process = process;
-    }
-    ActOutput output = new ActOutput(listener, workflowName(run.workflow(), run.workflowPath()));
-    try (BufferedReader lines =
-        new BufferedReader(
-            new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-      String line;
-      while ((line = lines.readLine()) != null) {
-        LOG.debug("act run {}: {}", run.runId(), line);
-        output.line(line);
+      // act tells jobs this is its artifact server.
+      builder.environment().put("ACTIONS_RUNTIME_URL", artifacts.url());
+      Running state = running.get(run.runId());
+      Process process;
+      synchronized (state) {
+        if (state.cancelled) {
+          return Conclusion.CANCELLED;
+        }
+        process = builder.start();
+        state.process = process;
       }
+      ActOutput output = new ActOutput(listener, workflowName(run.workflow(), run.workflowPath()));
+      try (BufferedReader lines =
+          new BufferedReader(
+              new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = lines.readLine()) != null) {
+          LOG.debug("act run {}: {}", run.runId(), line);
+          output.line(line);
+        }
+      }
+      int exit = process.waitFor();
+      return exit == 0 && !output.failed() ? Conclusion.SUCCESS : Conclusion.FAILURE;
     }
-    int exit = process.waitFor();
-    return exit == 0 && !output.failed() ? Conclusion.SUCCESS : Conclusion.FAILURE;
+  }
+
+  /**
+   * Where jobs reach the artifact server: the configured address, or the one act would pick for
+   * itself: loopback if the jobs share the host's network (Linux, the host's network, no service
+   * containers, which get a network of their own), the host's outbound address otherwise.
+   */
+  private String artifactAddress(String workflow) {
+    if (artifactServerAddr != null) {
+      return artifactServerAddr;
+    }
+    boolean linux = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux");
+    if (linux && (network == null || network.equals("host")) && !hasServices(workflow)) {
+      return "127.0.0.1";
+    }
+    try (DatagramSocket socket = new DatagramSocket()) {
+      // Connecting a UDP socket sends nothing; it picks the interface to route by.
+      socket.connect(InetAddress.getByName("8.8.8.8"), 80);
+      InetAddress local = socket.getLocalAddress();
+      return local.isAnyLocalAddress() ? "127.0.0.1" : local.getHostAddress();
+    } catch (IOException e) {
+      return "127.0.0.1";
+    }
+  }
+
+  /** Whether a job of the workflow has service containers. */
+  private static boolean hasServices(String workflow) {
+    try {
+      Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(workflow);
+      return document instanceof Map<?, ?> root
+          && root.get("jobs") instanceof Map<?, ?> jobs
+          && jobs.values().stream()
+              .anyMatch(job ->
+                  job instanceof Map<?, ?> map
+                      && map.get("services") instanceof Map<?, ?> services
+                      && !services.isEmpty());
+    } catch (RuntimeException e) {
+      return false;
+    }
   }
 
   /** The URL, with the alias for its host. */

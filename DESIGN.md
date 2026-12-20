@@ -882,14 +882,25 @@ GitHub-like execution:
   names (GitHub would prefix them with `Run `). Composite actions' inner steps only go into the
   log.
 - **Artifacts and caches:** act's own artifact and cache servers are on, so
-  `actions/upload-artifact` and `actions/download-artifact` (v4; tested with v4.6.2 and v4.3.0)
-  and `actions/cache` (v4; tested with v4.3.0) work. Each run has its own artifact server, on a
+  `actions/upload-artifact` and `actions/download-artifact` (v4 to v6; tested with v4.6.2 and
+  v4.3.0, and v6.0.0 of both with a multi-path artifact) and `actions/cache` (v4; tested with
+  v4.3.0) work. v7 doesn't: act's artifact server rejects its `CreateArtifact` (nektos/act#6022). Each run has its own artifact server, on a
   free port, storing into the run's directory: artifacts go with the run, and the REST artifacts
   API isn't served. The cache server stores under the data directory's `actions/cache/{repository
   ID}`, so caches last between runs but aren't shared between repositories. `actions/cache` needs
   GNU `tar` in the job image, as GitHub's runners have (Alpine's BusyBox `tar` won't do). Jobs
   must reach both servers: their addresses are configurable (`artifact-server-addr`,
   `cache-server-addr`).
+- **The artifact server proxy.** act signs the blob URLs it hands out with padded base64url;
+  `upload-artifact` v5 and later (a newer `@azure/storage-blob`) drop the padding from the `sig`
+  parameter, which act 0.2.99 rejects with an empty `401` (an empty `::error::` in the job). So
+  jobs reach the artifact server through a proxy in the executor, which puts the padding back:
+  it listens on the artifact server's address (`artifact-server-addr`, or what act would pick:
+  loopback on Linux with the host's network and no service containers, the host's outbound
+  address otherwise), act's server listens on `127.0.0.1`, and act tells jobs the proxy's URL
+  (`ACTIONS_RUNTIME_URL`). The proxy points the signed URLs in act's responses back at itself
+  (act doesn't sign the host). TODO: remove the proxy once act accepts unpadded signatures in a
+  release (nektos/act#6021; fix proposed in nektos/act#6099).
 - **The server's host name in jobs.** `@actions/artifact` (behind `upload-artifact` v4 and
   later) takes any server other than `github.com`, `*.ghe.com` and `*.localhost` for GitHub
   Enterprise Server and refuses to run. So, unless `server-url` says otherwise, jobs see

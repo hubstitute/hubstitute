@@ -21,7 +21,9 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.zip.GZIPInputStream;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -163,7 +165,8 @@ public abstract class ActTest extends ActionsTestSupport {
   /**
    * {@code actions/{name}}, with the tree of the upstream commit, without its {@code .github},
    * (fetched once, into the user's cache) as its {@code main} and the tag's major version (e.g.
-   * {@code v4}): a mirror, as a user would seed it.
+   * {@code v4}): a mirror, as a user would seed it. Mirroring another major version of a mirrored
+   * action adds its tag.
    */
   protected void mirror(String name, String tag, String sha) throws Exception {
     // The organisation and its repositories are the site admin's: tests share them.
@@ -177,12 +180,25 @@ public abstract class ActTest extends ActionsTestSupport {
                   bearer(bootstrap.admin()));
       assertThat(org.status()).as(org.body()).isEqualTo(201);
     }
-    if (api().get("/repos/actions/" + name).status() == 200) {
+    String major = "refs/tags/" + tag.substring(0, tag.indexOf('.'));
+    String remote = baseUrl() + "/actions/" + name + ".git";
+    var credentials = LocalGit.token(bootstrap.tokenFor(admin, "repo"));
+    boolean exists = api().get("/repos/actions/" + name).status() == 200;
+    if (exists
+        && Git.lsRemoteRepository()
+            .setRemote(remote)
+            .setCredentialsProvider(credentials)
+            .setTags(true)
+            .call()
+            .stream()
+            .anyMatch(ref -> ref.getName().equals(major))) {
       return;
     }
-    Api.Response created =
-        api().post("/orgs/actions/repos", json("name", name), bearer(bootstrap.admin()));
-    assertThat(created.status()).as(created.body()).isEqualTo(201);
+    if (!exists) {
+      Api.Response created =
+          api().post("/orgs/actions/repos", json("name", name), bearer(bootstrap.admin()));
+      assertThat(created.status()).as(created.body()).isEqualTo(201);
+    }
     Path directory =
         Path.of(
             System.getProperty("user.home"), ".cache", "hubstitute", "actions", name + "-" + sha);
@@ -212,13 +228,11 @@ public abstract class ActTest extends ActionsTestSupport {
         mirrored = inserter.insert(commit);
         inserter.flush();
       }
-      git.push()
-          .setRemote(baseUrl() + "/actions/" + name + ".git")
-          .setCredentialsProvider(LocalGit.token(bootstrap.tokenFor(admin, "repo")))
-          .setRefSpecs(
-              new RefSpec(mirrored.name() + ":refs/heads/main"),
-              new RefSpec(mirrored.name() + ":refs/tags/" + tag.substring(0, tag.indexOf('.'))))
-          .call();
+      List<RefSpec> refs = new ArrayList<>(List.of(new RefSpec(mirrored.name() + ":" + major)));
+      if (!exists) {
+        refs.add(new RefSpec(mirrored.name() + ":refs/heads/main"));
+      }
+      git.push().setRemote(remote).setCredentialsProvider(credentials).setRefSpecs(refs).call();
     }
   }
 
