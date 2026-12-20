@@ -791,10 +791,26 @@ GitHub-like execution:
   on GitHub: `Set up job` first, the workflow's steps, then `Complete job`. Unnamed steps get act's
   names (GitHub would prefix them with `Run `). Composite actions' inner steps only go into the
   log.
+- **Artifacts and caches:** act's own artifact and cache servers are on, so
+  `actions/upload-artifact` and `actions/download-artifact` (v4; tested with v4.6.2 and v4.3.0)
+  and `actions/cache` (v4; tested with v4.3.0) work. Each run has its own artifact server, on a
+  free port, storing into the run's directory: artifacts go with the run, and the REST artifacts
+  API isn't served. The cache server stores under the data directory's `actions/cache/{repository
+  ID}`, so caches last between runs but aren't shared between repositories. `actions/cache` needs
+  GNU `tar` in the job image, as GitHub's runners have (Alpine's BusyBox `tar` won't do). Jobs
+  must reach both servers: their addresses are configurable (`artifact-server-addr`,
+  `cache-server-addr`).
+- **The server's host name in jobs.** `@actions/artifact` (behind `upload-artifact` v4 and
+  later) takes any server other than `github.com`, `*.ghe.com` and `*.localhost` for GitHub
+  Enterprise Server and refuses to run. So, unless `server-url` says otherwise, jobs see
+  hubstitute as `hubstitute.localhost` (`server-host-alias`; empty to keep the external URL's
+  host) in `GITHUB_SERVER_URL` and `GITHUB_API_URL`, and the job containers' `/etc/hosts` maps
+  it to the external URL's host's address.
 - Cancelling sends act `SIGTERM`, upon which it stops and removes its containers.
 - Runner images are pinned and configurable: `hubstitute.executor.act.platforms` maps `runs-on`
-  labels to images. `binary`, `pull`, `network`, `docker-host` and `server-url` (where jobs reach
-  hubstitute, if not at its external URL) are set under the same prefix.
+  labels to images. `binary`, `pull`, `network`, `docker-host`, `server-url` (where jobs reach
+  hubstitute, if not at its external URL), `server-host-alias`, `artifact-server-addr` and
+  `cache-server-addr` are set under the same prefix.
 
 ## 9. Admin API (`/_hubstitute`)
 
@@ -856,8 +872,11 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
 - **Formatting:** Spotless with google-java-format, checked during `verify`. Run
   `mvn spotless:apply` to fix.
 - **Executor tests:** executor-mock is covered by the main suite. executor-act has its own suite
-  running tiny alpine-based workflows, so it stays fast and has no network dependency beyond
-  pinned images and the pinned act release (downloaded once, checked against its SHA-256). It's
+  running tiny workflows on a Node.js Alpine image, so it stays fast and has no network
+  dependency beyond pinned images, the pinned act release (downloaded once, checked against its
+  SHA-256) and, for the artifacts and caches test, GitHub's `actions/upload-artifact`,
+  `download-artifact` and `cache` at pinned commits (fetched once, seeded as mirrors) and
+  Alpine's `tar` package. It's
   a second Surefire execution in `hubstitute-server`: only it has executor-act on the classpath,
   so the main suite runs without an executor (runs stay `queued`). Each execution records its
   exercised operations in its own file, and `OperationCoverageIT` reads both. Redirects count

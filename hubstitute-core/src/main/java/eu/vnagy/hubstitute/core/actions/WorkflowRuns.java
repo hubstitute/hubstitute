@@ -633,6 +633,7 @@ public class WorkflowRuns {
     return new RunRequest(
         run.getId(),
         run.getRunNumber(),
+        run.getRepository().getId(),
         run.getRepository().getFullName(),
         run.getWorkflow().getPath(),
         workflow,

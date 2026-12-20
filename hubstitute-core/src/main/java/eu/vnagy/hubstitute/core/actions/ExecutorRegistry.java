@@ -1,7 +1,10 @@
 package eu.vnagy.hubstitute.core.actions;
 
 import eu.vnagy.hubstitute.core.actions.executor.Executor;
+import eu.vnagy.hubstitute.core.actions.executor.ExecutorContext;
+import eu.vnagy.hubstitute.core.config.HubstituteProperties;
 import jakarta.annotation.PreDestroy;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -22,7 +25,7 @@ public class ExecutorRegistry {
 
   private final Optional<Executor> executor;
 
-  public ExecutorRegistry(Environment environment) {
+  public ExecutorRegistry(Environment environment, HubstituteProperties properties) {
     List<Executor> found =
         ServiceLoader.load(Executor.class, ExecutorRegistry.class.getClassLoader()).stream()
             .map(ServiceLoader.Provider::get)
@@ -36,7 +39,18 @@ public class ExecutorRegistry {
     executor = found.stream().findFirst();
     executor.ifPresentOrElse(
         e -> {
-          e.initialize(name -> Optional.ofNullable(environment.getProperty(name)));
+          e.initialize(
+              new ExecutorContext() {
+                @Override
+                public Optional<String> property(String name) {
+                  return Optional.ofNullable(environment.getProperty(name));
+                }
+
+                @Override
+                public Path dataDirectory() {
+                  return properties.dataDir();
+                }
+              });
           LOG.info("Workflow runs go to the {} executor", e.id());
         },
         () -> LOG.info("No workflow executor on the classpath: workflow runs stay queued"));

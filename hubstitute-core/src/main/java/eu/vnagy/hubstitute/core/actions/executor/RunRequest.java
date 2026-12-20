@@ -6,6 +6,7 @@ import java.util.Map;
 /**
  * A run for an executor to run.
  *
+ * @param repositoryId the repository's ID: stays when it's renamed or transferred
  * @param repository {@code owner/name}
  * @param workflowPath e.g. {@code .github/workflows/ci.yml}
  * @param workflow the workflow file's content at {@code headSha}
@@ -24,6 +25,7 @@ import java.util.Map;
 public record RunRequest(
     long runId,
     int runNumber,
+    long repositoryId,
     String repository,
     String workflowPath,
     String workflow,

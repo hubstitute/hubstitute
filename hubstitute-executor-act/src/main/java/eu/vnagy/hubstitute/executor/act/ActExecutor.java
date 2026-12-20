@@ -9,6 +9,8 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,7 +54,22 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *   <li>{@code docker-host}: the container runtime's socket, as {@code DOCKER_HOST} (default the
  *       environment's)
  *   <li>{@code server-url}: where jobs reach hubstitute, when that isn't its external URL
+ *   <li>{@code server-host-alias}: without {@code server-url}, the host name jobs reach
+ *       hubstitute's external URL by (default {@code hubstitute.localhost}; empty for its own),
+ *       mapped to the external URL's host's address in the job containers' {@code /etc/hosts}.
+ *       {@code actions/upload-artifact} v4 and its kin refuse to run against hosts other than
+ *       {@code github.com}, {@code *.ghe.com} and {@code *.localhost}, which they take for GitHub
+ *       Enterprise Server.
+ *   <li>{@code artifact-server-addr} and {@code cache-server-addr}: where act's artifact and cache
+ *       servers listen, which jobs must reach (default act's: {@code 127.0.0.1} for the artifact
+ *       server with the host's network, the host's outbound address otherwise)
  * </ul>
+ *
+ * <p>act's artifact server serves {@code actions/upload-artifact} and {@code
+ * actions/download-artifact} (v4); each run gets its own, on a free port, storing into the run's
+ * directory, so artifacts go with the run. act's cache server serves {@code actions/cache}, with a
+ * directory per repository under the data directory's {@code actions/cache}, so caches last between
+ * runs but aren't shared between repositories.
  */
 public class ActExecutor implements Executor {
 
@@ -66,6 +83,10 @@ public class ActExecutor implements Executor {
   private String network;
   private String dockerHost;
   private String serverUrl;
+  private String serverHostAlias;
+  private String artifactServerAddr;
+  private String cacheServerAddr;
+  private Path caches;
 
   private final Map<Long, Running> running = new ConcurrentHashMap<>();
 
@@ -96,6 +117,11 @@ public class ActExecutor implements Executor {
     network = context.property(PREFIX + "network").orElse(null);
     dockerHost = context.property(PREFIX + "docker-host").orElse(null);
     serverUrl = context.property(PREFIX + "server-url").orElse(null);
+    serverHostAlias =
+        context.property(PREFIX + "server-host-alias").orElse("hubstitute.localhost").strip();
+    artifactServerAddr = context.property(PREFIX + "artifact-server-addr").orElse(null);
+    cacheServerAddr = context.property(PREFIX + "cache-server-addr").orElse(null);
+    caches = context.dataDirectory().resolve("actions").resolve("cache");
   }
 
   @Override
@@ -159,9 +185,21 @@ public class ActExecutor implements Executor {
 
   private Conclusion act(RunRequest run, RunListener listener, Path directory)
       throws IOException, InterruptedException {
-    String base =
-        (serverUrl != null ? serverUrl : run.serverUrl().toString()).replaceAll("/+$", "");
-    String api = serverUrl != null ? base : run.apiUrl().toString().replaceAll("/+$", "");
+    List<String> containerOptions = new ArrayList<>();
+    String base;
+    String api;
+    if (serverUrl != null) {
+      base = serverUrl.replaceAll("/+$", "");
+      api = base;
+    } else if (!serverHostAlias.isEmpty()) {
+      String host = run.serverUrl().getHost();
+      containerOptions.add("--add-host=" + serverHostAlias + ":" + address(host));
+      base = aliased(run.serverUrl());
+      api = aliased(run.apiUrl());
+    } else {
+      base = run.serverUrl().toString().replaceAll("/+$", "");
+      api = run.apiUrl().toString().replaceAll("/+$", "");
+    }
     CredentialsProvider credentials =
         new UsernamePasswordCredentialsProvider("x-access-token", run.token());
 
@@ -190,7 +228,12 @@ public class ActExecutor implements Executor {
             "--eventpath",
             event.toString(),
             "--json",
-            "--no-cache-server",
+            "--artifact-server-path",
+            Files.createDirectories(directory.resolve("artifacts")).toString(),
+            "--artifact-server-port",
+            String.valueOf(freePort()),
+            "--cache-server-path",
+            Files.createDirectories(caches.resolve(String.valueOf(run.repositoryId()))).toString(),
             "--rm",
             "--container-daemon-socket",
             "-",
@@ -206,6 +249,15 @@ public class ActExecutor implements Executor {
     }
     if (network != null) {
       command.addAll(List.of("--network", network));
+    }
+    if (!containerOptions.isEmpty()) {
+      command.addAll(List.of("--container-options", String.join(" ", containerOptions)));
+    }
+    if (artifactServerAddr != null) {
+      command.addAll(List.of("--artifact-server-addr", artifactServerAddr));
+    }
+    if (cacheServerAddr != null) {
+      command.addAll(List.of("--cache-server-addr", cacheServerAddr));
     }
     for (String env :
         List.of(
@@ -250,6 +302,42 @@ public class ActExecutor implements Executor {
     }
     int exit = process.waitFor();
     return exit == 0 && !output.failed() ? Conclusion.SUCCESS : Conclusion.FAILURE;
+  }
+
+  /** The URL, with the alias for its host. */
+  /** The host's address, IPv4 if it has one: {@code --add-host} takes it after a colon. */
+  private static String address(String host) throws java.net.UnknownHostException {
+    InetAddress[] addresses = InetAddress.getAllByName(host);
+    for (InetAddress address : addresses) {
+      if (address instanceof java.net.Inet4Address) {
+        return address.getHostAddress();
+      }
+    }
+    return "[" + addresses[0].getHostAddress() + "]";
+  }
+
+  private String aliased(URI url) {
+    try {
+      return new URI(
+              url.getScheme(),
+              url.getUserInfo(),
+              serverHostAlias,
+              url.getPort(),
+              url.getPath(),
+              null,
+              null)
+          .toString()
+          .replaceAll("/+$", "");
+    } catch (java.net.URISyntaxException e) {
+      throw new IllegalArgumentException(e);
+    }
+  }
+
+  /** A port nothing listens on now, for a run's artifact server. */
+  private static int freePort() throws IOException {
+    try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+      return socket.getLocalPort();
+    }
   }
 
   /** The repository at the run's commit, on a branch named as the run's, as act wants it. */

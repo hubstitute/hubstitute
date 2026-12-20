@@ -41,8 +41,11 @@ public abstract class ActTest extends ActionsTestSupport {
   private static final String SHA256 =
       "244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd";
 
-  /** The job image: small, and with a shell and {@code wget}. */
-  protected static final String IMAGE = "docker.io/library/alpine:3.23";
+  /**
+   * The job image: small, with a shell and {@code wget}, and with Node.js for JavaScript actions
+   * such as {@code actions/upload-artifact}.
+   */
+  protected static final String IMAGE = "docker.io/library/node:24-alpine3.23";
 
   /** For {@code @EnabledIf}: whether this suite has act. */
   public static final String ENABLED =
