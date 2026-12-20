@@ -15,8 +15,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>Properties hubstitute doesn't model are handled as GitHub documents it for repositories
  * without them: {@code status} and {@code issue_field_values} are ignored, as when issue statuses
- * and fields aren't available. Milestones, labels, issue types and sub-issues can't be set: asking
- * for one is refused (see {@link Issues}). Unknown properties are ignored.
+ * and fields aren't available. Milestones, issue types and sub-issues can't be set: asking for one
+ * is refused (see {@link Issues}). Unknown properties are ignored.
  *
  * @param title the new title, or {@code null} to keep it
  * @param body whether the body changes, and to what
@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
  * @param stateReason the requested {@code state_reason}, or {@code null}
  * @param assignees the requested assignees' logins, or {@code null} to keep them
  * @param milestone whether a milestone was asked for (not {@code null})
- * @param labels whether labels were asked for (a non-empty list)
+ * @param labels the requested labels' names, or {@code null} to keep them
  * @param type whether an issue type was asked for (not {@code null})
  * @param parentIssue whether a parent issue was asked for
  */
@@ -35,7 +35,7 @@ record IssueRequest(
     String stateReason,
     List<String> assignees,
     boolean milestone,
-    boolean labels,
+    List<String> labels,
     boolean type,
     boolean parentIssue) {
 
@@ -161,15 +161,24 @@ record IssueRequest(
     return logins;
   }
 
-  private static boolean labels(JsonNode body) {
+  /** Names, or objects with a {@code name}, as the description allows. */
+  private static List<String> labels(JsonNode body) {
     JsonNode labels = body.path("labels");
     if (labels.isMissingNode() || labels.isNull()) {
-      return false;
+      return null;
     }
     if (!labels.isArray()) {
       throw invalid("labels");
     }
-    return !labels.isEmpty();
+    List<String> names = new ArrayList<>();
+    for (JsonNode label : labels) {
+      JsonNode name = label.isObject() ? label.path("name") : label;
+      if (!name.isString() || name.stringValue().isBlank()) {
+        throw invalid("labels");
+      }
+      names.add(name.stringValue());
+    }
+    return names;
   }
 
   private static boolean isSet(JsonNode body, String field) {

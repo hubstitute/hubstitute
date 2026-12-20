@@ -11,6 +11,7 @@ import java.util.Map;
  * @param event {@code issues} or {@code issue_comment}
  * @param action the activity type, e.g. {@code opened}, {@code edited}, {@code created}
  * @param comment the comment, for {@code issue_comment}; {@code null} otherwise
+ * @param label the label, for {@code labeled} and {@code unlabeled}; {@code null} otherwise
  * @param changes for {@code edited}: what changed ({@code title}, {@code body}), and from what
  * @param caller who caused it
  */
@@ -19,6 +20,7 @@ public record IssueActivity(
     String action,
     Issue issue,
     IssueComment comment,
+    Label label,
     Map<String, String> changes,
     AuthenticatedAccount caller) {
 

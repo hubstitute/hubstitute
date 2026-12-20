@@ -38,6 +38,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class SpecConformance {
 
+  private static final String SCHEMAS = "#/components/schemas/";
+
   public static final List<String> TRIMMED_SPECS =
       List.of("hubstitute/openapi/api.github.com.json", "hubstitute/openapi/ghes.json");
 
@@ -216,6 +218,50 @@ public final class SpecConformance {
   }
 
   /**
+   * A nullable reference, {@code {nullable: true, allOf: [{$ref: …}]}} (a label's {@code
+   * archived_by}), loses its {@code nullable} when the validator resolves the {@code allOf}, so
+   * {@code null} is refused. It's checked as the referenced schema, inlined, and nullable.
+   */
+  private static void nullableReferences(JsonNode node, ObjectNode schemas) {
+    if (node instanceof ObjectNode object
+        && object.path("nullable").asBoolean(false)
+        && object.path("allOf").size() == 1
+        && object.path("allOf").get(0).path("$ref").asString("").startsWith(SCHEMAS)) {
+      String name = object.path("allOf").get(0).path("$ref").asString().substring(SCHEMAS.length());
+      object.remove("allOf");
+      schemas
+          .get(name)
+          .properties()
+          .forEach(member -> object.putIfAbsent(member.getKey(), member.getValue().deepCopy()));
+    }
+    for (JsonNode child : node) {
+      nullableReferences(child, schemas);
+    }
+  }
+
+  /**
+   * Some schemas require a property they don't declare (a pull request's labels require {@code
+   * archived_at}); GitHub doesn't send what isn't declared, so such requirements are dropped.
+   */
+  private static void undeclaredRequiredProperties(JsonNode node) {
+    if (node instanceof ObjectNode object
+        && object.path("required").isArray()
+        && object.path("properties").isObject()
+        && object.path("allOf").isMissingNode()) {
+      JsonNode properties = object.get("properties");
+      var required = (tools.jackson.databind.node.ArrayNode) object.get("required");
+      for (int i = required.size() - 1; i >= 0; i--) {
+        if (!properties.has(required.get(i).asString())) {
+          required.remove(i);
+        }
+      }
+    }
+    for (JsonNode child : node) {
+      undeclaredRequiredProperties(child);
+    }
+  }
+
+  /**
    * GitHub Enterprise Server's description serves its paths under {@code /api/v3}; hubstitute
    * serves every path at the root (DESIGN.md §14), so the validator gets a server at the root.
    */
@@ -223,6 +269,8 @@ public final class SpecConformance {
     ObjectNode root = (ObjectNode) JSON.readTree(spec);
     root.putArray("servers").addObject().put("url", "http://localhost");
     overlappingOneOfsAsAnyOf(root);
+    nullableReferences(root, (ObjectNode) root.path("components").path("schemas"));
+    undeclaredRequiredProperties(root);
     // An allOf is checked as the one schema it stands for: checked part by part, the validator
     // refuses every property of one part as "additional" to the others (issues/update's answer).
     OpenApiInteractionValidator validator =

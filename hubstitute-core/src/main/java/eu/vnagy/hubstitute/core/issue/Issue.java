@@ -86,6 +86,13 @@ public class Issue {
       inverseJoinColumns = @JoinColumn(name = "account_id"))
   private List<Account> assignees = new ArrayList<>();
 
+  @ManyToMany
+  @JoinTable(
+      name = "issue_label",
+      joinColumns = @JoinColumn(name = "issue_id"),
+      inverseJoinColumns = @JoinColumn(name = "label_id"))
+  private List<Label> labels = new ArrayList<>();
+
   @Column(nullable = false)
   private int commentCount;
 
@@ -168,6 +175,16 @@ public class Issue {
   public void setAssignees(List<Account> assignees) {
     this.assignees.clear();
     this.assignees.addAll(assignees);
+  }
+
+  /** Its labels, sorted by name. */
+  public List<Label> getLabels() {
+    return labels.stream().sorted(Label.BY_NAME).toList();
+  }
+
+  void setLabels(List<Label> labels) {
+    this.labels.clear();
+    this.labels.addAll(labels);
   }
 
   /** The pull request this issue is, or {@code null} for a plain issue. */

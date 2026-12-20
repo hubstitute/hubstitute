@@ -21,11 +21,10 @@ import org.springframework.stereotype.Component;
 /**
  * Turns issues and comments into GitHub's representations.
  *
- * <p>What hubstitute doesn't model is constant: no labels, milestones, types, reactions, locks,
- * sub-issues or pinned comments. Assignees come sorted by login. {@code author_association} is
- * {@code OWNER} for the repository's owner, {@code MEMBER} for members of the organisation that
- * owns it, {@code NONE} for everyone else: hubstitute has no collaborators and doesn't track
- * contributors yet.
+ * <p>What hubstitute doesn't model is constant: no milestones, types, reactions, locks, sub-issues
+ * or pinned comments. Assignees come sorted by login. {@code author_association} is {@code OWNER}
+ * for the repository's owner, {@code MEMBER} for members of the organisation that owns it, {@code
+ * NONE} for everyone else: hubstitute has no collaborators and doesn't track contributors yet.
  */
 @Component
 public class IssueRepresentations {
@@ -64,7 +63,7 @@ public class IssueRepresentations {
         issue.getTitle(),
         issue.getBody(),
         users.simpleUser(issue.getUser()),
-        List.of(),
+        labels(issue),
         assignees(issue),
         null,
         false,
@@ -89,6 +88,44 @@ public class IssueRepresentations {
         null,
         null,
         null);
+  }
+
+  /** A label, as {@code issues/get-label} has it. */
+  public eu.vnagy.hubstitute.core.github.model.Label label(Label label) {
+    return new eu.vnagy.hubstitute.core.github.model.Label(
+        label.getId(),
+        NodeIds.of("Label", label.getId()),
+        labelUrl(label),
+        label.getName(),
+        label.getDescription(),
+        label.getColor(),
+        false,
+        null,
+        null);
+  }
+
+  /** {@code labels} of an issue: sorted by name. */
+  public List<eu.vnagy.hubstitute.core.github.model.IssueLabelsInner> labels(Issue issue) {
+    return issue.getLabels().stream()
+        .<eu.vnagy.hubstitute.core.github.model.IssueLabelsInner>map(label ->
+            new eu.vnagy.hubstitute.core.github.model.IssueLabelsInnerOneOf(
+                label.getId(),
+                NodeIds.of("Label", label.getId()),
+                labelUrl(label),
+                label.getName(),
+                label.getDescription(),
+                label.getColor(),
+                false,
+                null))
+        .toList();
+  }
+
+  public URI labelUrl(Label label) {
+    return urls.apiUri(
+        "/repos/"
+            + label.getRepository().getFullName()
+            + "/labels/"
+            + ApiUrls.encode(label.getName()));
   }
 
   /** The answer to {@code PATCH …/issues/{number}}: the issue, as its description has it. */

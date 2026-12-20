@@ -49,6 +49,7 @@ public class Issues {
   private final IssueRepository issues;
   private final AccountRepository accounts;
   private final PullRequests pullRequests;
+  private final LabelRepository labels;
   private final ApplicationEventPublisher events;
 
   public Issues(
@@ -57,19 +58,21 @@ public class Issues {
       IssueRepository issues,
       AccountRepository accounts,
       PullRequests pullRequests,
+      LabelRepository labels,
       ApplicationEventPublisher events) {
     this.repos = repos;
     this.repoRows = repoRows;
     this.issues = issues;
     this.accounts = accounts;
     this.pullRequests = pullRequests;
+    this.labels = labels;
     this.events = events;
   }
 
   /**
    * What {@code GET …/issues} asks for, as given. {@code null} where a parameter is absent.
    *
-   * @param labels {@code labels}: hubstitute has no labels, so any label matches nothing
+   * @param labels {@code labels}: comma-separated names, all of which an issue must have
    */
   public record ListQuery(
       String state,
@@ -98,14 +101,21 @@ public class Issues {
     String sort = oneOf(q.sort(), "created", "sort", "created", "updated", "comments");
     boolean ascending = "asc".equals(oneOf(q.direction(), "desc", "direction", "asc", "desc"));
     Instant since = since(q.since());
-    // Nothing has a milestone, a label, a type or a field value: such filters match nothing.
+    // Nothing has a milestone, a type or a field value: such filters match nothing.
     if (matchesNothing(q.milestone()) || matchesNothing(q.type())) {
       return List.of();
     }
-    if (q.labels() != null && !q.labels().isBlank()
-        || q.issueFieldValues() != null && !q.issueFieldValues().isBlank()) {
+    if (q.issueFieldValues() != null && !q.issueFieldValues().isBlank()) {
       return List.of();
     }
+    Set<String> labelled =
+        q.labels() == null
+            ? Set.of()
+            : java.util.Arrays.stream(q.labels().split(","))
+                .map(String::strip)
+                .filter(label -> !label.isEmpty())
+                .map(Label::key)
+                .collect(Collectors.toSet());
     Optional<Account> creator = Optional.empty();
     if (q.creator() != null) {
       creator = accounts.findUser(q.creator());
@@ -132,6 +142,16 @@ public class Issues {
             repo,
             new IssueRepository.Filter(
                 state, creator.orElse(null), assignee, since, sort, ascending));
+    if (!labelled.isEmpty()) {
+      found =
+          found.stream()
+              .filter(issue ->
+                  issue.getLabels().stream()
+                      .map(Label::getNameKey)
+                      .collect(Collectors.toSet())
+                      .containsAll(labelled))
+              .toList();
+    }
     if (q.mentioned() == null) {
       return found;
     }
@@ -155,10 +175,14 @@ public class Issues {
     Repos.Visible visible = participating(owner, name, caller);
     Repo repo = visible.repo();
     List<Account> assignees = List.of();
+    List<Label> labelled = List.of();
     if (canTriage(visible)) {
       refuseUnmodelled(req);
       if (req.assignees() != null) {
         assignees = assignable(repo, req.assignees());
+      }
+      if (req.labels() != null) {
+        labelled = labels.findOrCreate(repo, req.labels());
       }
     }
     if (req.parentIssue()) {
@@ -172,6 +196,7 @@ public class Issues {
     issue.setAssignees(assignees);
     issues.save(issue);
     issueActivity("opened", issue, Map.of(), caller);
+    relabel(issue, labelled, caller);
     return issue;
   }
 
@@ -209,12 +234,16 @@ public class Issues {
       }
     }
     boolean assigneesChanged = false;
+    List<Label> labelled = null;
     if (triage) {
       refuseUnmodelled(req);
       if (req.assignees() != null) {
         List<Account> assignees = assignable(visible.repo(), req.assignees());
         assigneesChanged = !ids(assignees).equals(ids(issue.getAssignees()));
         issue.setAssignees(assignees);
+      }
+      if (req.labels() != null) {
+        labelled = labels.findOrCreate(visible.repo(), req.labels());
       }
     }
     if (assigneesChanged) {
@@ -229,7 +258,43 @@ public class Issues {
       issueActivity(
           issue.getState() == IssueState.CLOSED ? "closed" : "reopened", issue, Map.of(), caller);
     }
+    if (labelled != null) {
+      relabel(issue, labelled, caller);
+    }
     return issue;
+  }
+
+  /**
+   * Gives the issue these labels, instead of those it has: a {@code labeled} event for each one
+   * added, an {@code unlabeled} one for each one removed. A change counts as an update of the
+   * issue.
+   */
+  void relabel(Issue issue, List<Label> labelled, AuthenticatedAccount caller) {
+    List<Label> had = issue.getLabels();
+    Set<Long> before = had.stream().map(Label::getId).collect(Collectors.toSet());
+    Set<Long> after = labelled.stream().map(Label::getId).collect(Collectors.toSet());
+    if (before.equals(after)) {
+      return;
+    }
+    issue.setLabels(labelled);
+    issues.saveTouched(issue);
+    for (Label label : labelled.stream().sorted(Label.BY_NAME).toList()) {
+      if (!before.contains(label.getId())) {
+        labelActivity("labeled", issue, label, caller);
+      }
+    }
+    for (Label label : had) {
+      if (!after.contains(label.getId())) {
+        labelActivity("unlabeled", issue, label, caller);
+      }
+    }
+  }
+
+  private void labelActivity(String action, Issue issue, Label label, AuthenticatedAccount caller) {
+    if (issue.getPullRequest() == null) {
+      events.publishEvent(
+          new IssueActivity(IssueActivity.ISSUES, action, issue, null, label, Map.of(), caller));
+    }
   }
 
   /**
@@ -239,7 +304,7 @@ public class Issues {
       String action, Issue issue, Map<String, String> changes, AuthenticatedAccount caller) {
     if (issue.getPullRequest() == null) {
       events.publishEvent(
-          new IssueActivity(IssueActivity.ISSUES, action, issue, null, changes, caller));
+          new IssueActivity(IssueActivity.ISSUES, action, issue, null, null, changes, caller));
     }
   }
 
@@ -251,7 +316,13 @@ public class Issues {
       AuthenticatedAccount caller) {
     events.publishEvent(
         new IssueActivity(
-            IssueActivity.ISSUE_COMMENT, action, comment.getIssue(), comment, changes, caller));
+            IssueActivity.ISSUE_COMMENT,
+            action,
+            comment.getIssue(),
+            comment,
+            null,
+            changes,
+            caller));
   }
 
   /** {@code issues/list-comments}: oldest first. */
@@ -350,7 +421,7 @@ public class Issues {
   }
 
   /** A repository the caller may read, with issues turned on. */
-  private Repos.Visible readable(String owner, String name, AuthenticatedAccount caller) {
+  Repos.Visible readable(String owner, String name, AuthenticatedAccount caller) {
     Repos.Visible visible = repos.get(owner, name, caller);
     if (!visible.repo().isHasIssues()) {
       throw new ApiException(HttpStatus.GONE, "Issues are disabled for this repo");
@@ -359,7 +430,7 @@ public class Issues {
   }
 
   /** The same, where the caller opens or changes something: authenticated, not archived. */
-  private Repos.Visible participating(String owner, String name, AuthenticatedAccount caller) {
+  Repos.Visible participating(String owner, String name, AuthenticatedAccount caller) {
     Repos.Visible visible = readable(owner, name, caller);
     if (caller == null) {
       throw ApiException.requiresAuthentication();
@@ -371,11 +442,11 @@ public class Issues {
   }
 
   /** Those with push access triage: hubstitute has no separate triage role (DESIGN.md §5). */
-  private static boolean canTriage(Repos.Visible visible) {
+  static boolean canTriage(Repos.Visible visible) {
     return visible.permission().atLeast(RepoPermission.WRITE);
   }
 
-  private Issue issue(Repo repo, String number) {
+  Issue issue(Repo repo, String number) {
     return parseNumber(number)
         .flatMap(n -> issues.find(repo, n))
         .orElseThrow(ApiException::notFound);
@@ -402,16 +473,12 @@ public class Issues {
   }
 
   /**
-   * hubstitute has no milestones, labels or issue types yet (DESIGN.md §13): none can be found, so
-   * asking for one is refused, where GitHub would refuse an unknown one.
+   * hubstitute has no milestones or issue types yet (DESIGN.md §13): none can be found, so asking
+   * for one is refused, where GitHub would refuse an unknown one.
    */
   private static void refuseUnmodelled(IssueRequest req) {
     if (req.milestone()) {
       throw IssueRequest.invalid("milestone");
-    }
-    if (req.labels()) {
-      throw ApiException.validationFailed(
-          FieldError.custom(IssueRequest.RESOURCE, "labels", "hubstitute has no labels yet"));
     }
     if (req.type()) {
       throw IssueRequest.invalid("type");

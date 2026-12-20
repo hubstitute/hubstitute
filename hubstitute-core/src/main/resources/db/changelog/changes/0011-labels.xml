@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- Labels, and which issues have them (DESIGN.md §5). -->
+  <changeSet id="0011-labels" author="vilmos.nagy">
+    <createTable tableName="repository_label">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_repository_label" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="repository_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_repository_label_repository_id"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+      <column name="name" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="name_key" type="varchar(255)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="color" type="varchar(6)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="description" type="varchar(100)"/>
+    </createTable>
+    <addUniqueConstraint tableName="repository_label" columnNames="repository_id, name_key"
+        constraintName="uq_repository_label_repository_id_name_key"/>
+
+    <createTable tableName="issue_label">
+      <column name="issue_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_issue_label_issue_id"
+            references="issue(id)" deleteCascade="true"/>
+      </column>
+      <column name="label_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_issue_label_label_id"
+            references="repository_label(id)" deleteCascade="true"/>
+      </column>
+    </createTable>
+    <addPrimaryKey tableName="issue_label" columnNames="issue_id, label_id"
+        constraintName="pk_issue_label"/>
+    <createIndex tableName="issue_label" indexName="ix_issue_label_label_id">
+      <column name="label_id"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

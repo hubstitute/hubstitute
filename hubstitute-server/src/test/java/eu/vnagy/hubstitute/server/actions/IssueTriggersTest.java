@@ -124,6 +124,44 @@ class IssueTriggersTest extends ActionsTestSupport {
     assertThat(names(runs())).containsExactly("Comments");
   }
 
+  /**
+   * Each label added is a {@code labeled} event and each removed an {@code unlabeled} one, with the
+   * label in the payload; changing an issue's labels through its update request counts too.
+   */
+  @Test
+  void labelsAreLabeledAndUnlabeledEvents() throws Exception {
+    workflow(
+        "labels.yml",
+        "name: Labels\nrun-name: '${{ github.event.action }} ${{ github.event.label.name }}'\n"
+            + "on:\n  issues:\n    types: [labeled, unlabeled]\n");
+    int number = open("Labelled");
+    String labels = repo + "/issues/" + number + "/labels";
+
+    assertThat(api().post(labels, json("labels", List.of("a", "b")), bearer(owner)).status())
+        .isEqualTo(200);
+    // Adding one it has is no event.
+    assertThat(api().post(labels, json("labels", List.of("a")), bearer(owner)).status())
+        .isEqualTo(200);
+    assertThat(api().put(labels, json("labels", List.of("b", "c")), bearer(owner)).status())
+        .isEqualTo(200);
+    assertThat(api().delete(labels + "/b", bearer(owner)).status()).isEqualTo(200);
+    patch(repo + "/issues/" + number, json("labels", List.of("d")));
+    assertThat(api().delete(labels, bearer(owner)).status()).isEqualTo(204);
+
+    List<String> titles = new ArrayList<>();
+    runs().forEach(run -> titles.add(run.get("display_title").asString()));
+    assertThat(titles)
+        .containsExactlyInAnyOrder(
+            "labeled a",
+            "labeled b",
+            "unlabeled a",
+            "labeled c",
+            "unlabeled b",
+            "unlabeled c",
+            "labeled d",
+            "unlabeled d");
+  }
+
   @Test
   void anIssueInARepositoryWithoutCommitsTriggersNothing() {
     open("Nothing to run");

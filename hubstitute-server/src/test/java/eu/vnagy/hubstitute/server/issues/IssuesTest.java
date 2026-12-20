@@ -185,9 +185,9 @@ class IssuesTest extends IntegrationTest {
   }
 
   /**
-   * hubstitute has no milestones, labels, issue types or sub-issues yet: asking for one is refused.
-   * An empty label list (which {@code hub4j/github-api} always sends) asks for nothing. Issue
-   * statuses and fields are ignored, as GitHub documents for repositories without them.
+   * hubstitute has no milestones, issue types or sub-issues yet: asking for one is refused. Labels
+   * are in {@link LabelsTest}. Issue statuses and fields are ignored, as GitHub documents for
+   * repositories without them.
    */
   @Test
   void unmodelledProperties() {
@@ -196,11 +196,6 @@ class IssuesTest extends IntegrationTest {
         "Issue",
         "milestone",
         "invalid");
-    assertValidationFailed(
-        api().post(repo + "/issues", json("title", "t", "labels", List.of("bug")), bearer(owner)),
-        "Issue",
-        "labels",
-        "custom");
     assertValidationFailed(
         api().post(repo + "/issues", json("title", "t", "type", "Bug"), bearer(owner)),
         "Issue",

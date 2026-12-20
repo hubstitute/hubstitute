@@ -25,11 +25,11 @@ import org.springframework.stereotype.Component;
 /**
  * Turns pull requests into GitHub's representations.
  *
- * <p>What hubstitute doesn't model is constant: no labels, milestones, reviewers, review comments,
- * locks, auto-merge or stacks. {@code mergeable_state} is {@code clean}, {@code dirty} (conflicts),
- * {@code draft}, or {@code unknown} where {@code mergeable} is {@code null}: for closed pull
- * requests, and for open ones whose head or base branch is gone. The description has no {@code
- * merge_commit_sha}, so it isn't served.
+ * <p>What hubstitute doesn't model is constant: no milestones, reviewers, review comments, locks,
+ * auto-merge or stacks. {@code mergeable_state} is {@code clean}, {@code dirty} (conflicts), {@code
+ * draft}, or {@code unknown} where {@code mergeable} is {@code null}: for closed pull requests, and
+ * for open ones whose head or base branch is gone. The description has no {@code merge_commit_sha},
+ * so it isn't served.
  */
 @Component
 public class PullRequestRepresentations {
@@ -78,7 +78,18 @@ public class PullRequestRepresentations {
         issue.getTitle(),
         users.nonNullSimpleUser(issue.getUser()),
         issue.getBody(),
-        List.of(),
+        issue.getLabels().stream()
+            .map(label ->
+                new eu.vnagy.hubstitute.core.github.model.PullRequestLabelsInner(
+                    label.getId(),
+                    NodeIds.of("Label", label.getId()),
+                    issues.labelUrl(label).toString(),
+                    label.getName(),
+                    label.getDescription(),
+                    label.getColor(),
+                    false,
+                    null))
+            .toList(),
         null,
         null,
         timestamp(issue.getCreatedAt()),
@@ -144,7 +155,19 @@ public class PullRequestRepresentations {
         issue.getTitle(),
         users.simpleUser(issue.getUser()),
         issue.getBody(),
-        List.of(),
+        issue.getLabels().stream()
+            .map(label ->
+                new eu.vnagy.hubstitute.core.github.model.PullRequestSimpleLabelsInner(
+                    label.getId(),
+                    NodeIds.of("Label", label.getId()),
+                    issues.labelUrl(label).toString(),
+                    label.getName(),
+                    // A string in pulls/list's description, not nullable.
+                    label.getDescription() == null ? "" : label.getDescription(),
+                    label.getColor(),
+                    false,
+                    null))
+            .toList(),
         null,
         null,
         timestamp(issue.getCreatedAt()),

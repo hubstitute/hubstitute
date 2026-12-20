@@ -217,6 +217,7 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
 | Issues | create, get, list, update (including close). Comments: create, list (per issue and repository-wide), get, update, delete |
 | Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
+| Labels | the repository's: create, list, get, update, delete. On issues and pull requests: list, add, set, remove one, remove all |
 | Releases | create, list, get (by ID, tag, latest), update, delete. Assets: upload, list, get, download, update, delete |
 | Actions | workflows: list, get (by ID or file name). Dispatch. Runs: list (repo-wide and per workflow, with filters), get, cancel. Jobs, logs. Secrets and variables of repositories and organisations (with their public keys and selected repositories). |
 
@@ -395,12 +396,11 @@ token like the others, with two differences:
 - **Assignees** need push access to the repository, as on GitHub; an unknown or unassignable login
   is a `422`. As GitHub documents, a caller without push access can't set assignees, milestones or
   labels: they're silently dropped.
-- **Not modelled yet** (§13): milestones, labels, issue types, sub-issues, locking, reactions,
-  pinned comments, events and the timeline. Asking for a milestone, a label, a type or a parent
-  issue is a `422` (there are none to find); an empty label list is fine, since clients such as
-  `hub4j/github-api` always send one. `status` and `issue_field_values` are ignored, as GitHub
-  documents for repositories without them. List filters on milestones, labels, types and issue
-  fields match nothing (`none` matches everything). Reactions are always zero.
+- **Not modelled yet** (§13): milestones, issue types, sub-issues, locking, reactions, pinned
+  comments, events and the timeline. Asking for a milestone, a type or a parent issue is a `422`
+  (there are none to find). `status` and `issue_field_values` are ignored, as GitHub documents for
+  repositories without them. List filters on milestones, types and issue fields match nothing
+  (`none` matches everything). Reactions are always zero. Labels are below.
 - **State.** Closing records `closed_at`, `closed_by` and `state_reason` (`completed` unless
   given); reopening clears them, with `state_reason` `reopened`. As GitHub documents,
   `state_reason` counts only when the state changes. A reason that contradicts the new state is a
@@ -458,12 +458,37 @@ token like the others, with two differences:
   draft` (ours). The base branch moves by compare-and-swap; a concurrent change is a `409`. A merge
   counts as a push. With `delete_branch_on_merge`, the head branch is deleted, unless it's the
   default branch or an open pull request goes into it.
-- **Not modelled yet** (§13): reviews, review comments, requested reviewers, labels, milestones,
+- **Labels** are the pull request's issue's: set through the issue endpoints, as on GitHub (see
+  "Labels").
+- **Not modelled yet** (§13): reviews, review comments, requested reviewers, milestones,
   auto-merge, locking, the `diff`/`patch` media types, the commits and files lists of a pull
   request. The vendored description has no `merge_commit_sha`, so it isn't served.
 - **Listing** filters on state, head (`owner:branch`) and base, sorts by creation, update,
   comments (`popularity`) or `long-running` (open for a month, changed in the last month), with
   GitHub's default directions.
+
+### Labels
+
+- A repository's labels have a name, unique ignoring case (so `BUG` finds `bug`), a colour (six
+  hex digits, kept without a leading `#` and in lower case; `ededed` if none is given) and a
+  description of up to 100 characters. They sort by name, ignoring case. None are `default`, and
+  new repositories have none: GitHub's default labels aren't made.
+- Whoever may read the repository reads them; creating, changing (`new_name` renames, as does
+  `name`, which `hub4j/github-api` sends) and deleting take push access. Deleting a label takes it
+  off every issue.
+- **On issues and pull requests** (the issue endpoints serve both): add appends, set replaces (an
+  empty list removes all), remove one answers the labels left (`404 Label does not exist` if the
+  issue hasn't it). The body may be a name, a list of names or of `{name}` objects, or an object
+  with such a list as `labels`. Labelling takes push access (`403`). Labels the repository doesn't
+  have are made, with the default colour, as GitHub does. Issue create and update requests take
+  `labels` too, from those with push access; from others they're silently dropped, as GitHub
+  documents.
+- A change of labels is an update of the issue (`updated_at`), and each label added or removed is
+  an `issues` `labeled` or `unlabeled` event (§8) with the label in the payload. Deleting a label
+  is no event.
+- `GET …/issues?labels=a,b` lists issues that have all of them.
+- In `pulls/list`, a label without a description has `""`: the API description makes it a
+  string, not nullable.
 
 ### Releases (v1)
 
@@ -650,14 +675,14 @@ later extension. The SPI is designed so it can be added without changing executo
   there (`Unexpected inputs provided`), required ones without a default must be given, and
   defaults fill in the rest. As the vendored description documents, the answer is `200` with the
   new run's ID and URLs.
-- **Event triggers:** opening, editing (title or body), closing and reopening an issue are
-  `issues` events (`opened`, `edited`, `closed`, `reopened`); creating, editing and deleting a
+- **Event triggers:** opening, editing (title or body), closing, reopening and labelling an issue
+  are `issues` events (`opened`, `edited`, `closed`, `reopened`, `labeled`, `unlabeled`); creating, editing and deleting a
   comment, on an issue or a pull request, are `issue_comment` events. Pull requests' own changes
   aren't `issues` events, as on GitHub. An event runs the workflows of the default branch's latest
   commit whose `on` has it (string, list or map form) and whose `types` have its activity type
   (without `types`, every type). The run is for the default branch at that commit, its actor is
   whoever caused the event, and the executor gets GitHub's webhook payload: `action`, `issue` (as
-  the REST API returns it), `comment`, `changes` (for `edited`), `repository` and `sender`. A
+  the REST API returns it), `comment`, `label` (for `labeled` and `unlabeled`), `changes` (for `edited`), `repository` and `sender`. A
   dispatch's payload has `inputs`, `ref`, `workflow`, `repository` and `sender`. Runs are created
   in the transaction of the change. What a workflow's `GITHUB_TOKEN` does triggers nothing (§5),
   so workflows can't trigger themselves. Other activity types come with the features that cause
@@ -1024,7 +1049,7 @@ a seeded workflow end to end.
   shapes. We first need to investigate how GitHub's terms and API handle this.
 - Push and pull request workflow triggers. Choosing an executor per workflow. A Kubernetes-native
   act executor.
-- Labels, reviews, commit statuses, check runs, collaborators. Release notes generation.
+- Reviews, commit statuses, check runs, collaborators. Release notes generation.
 - Webhooks, GitHub App authentication, GraphQL, SSH transport, a read-only web UI.
 - Databases other than PostgreSQL, starting with H2, and running the suite against each.
 - Serving avatars (`/_hubstitute/avatars/...`).

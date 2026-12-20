@@ -37,6 +37,9 @@ class IssueTriggers {
       activity.changes().forEach((field, from) -> changes.putObject(field).put("from", from));
     }
     payload.set("issue", json.valueToTree(representations.issue(activity.issue())));
+    if (activity.label() != null) {
+      payload.set("label", json.valueToTree(representations.label(activity.label())));
+    }
     if (activity.comment() != null) {
       payload.set("comment", json.valueToTree(representations.comment(activity.comment())));
     }

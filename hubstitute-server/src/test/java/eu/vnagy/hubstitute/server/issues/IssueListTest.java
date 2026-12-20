@@ -102,8 +102,9 @@ class IssueListTest extends IntegrationTest {
   }
 
   /**
-   * hubstitute has no milestones, labels, types or issue fields: filtering on one matches nothing,
-   * and {@code none} matches everything.
+   * hubstitute has no milestones, types or issue fields: filtering on one matches nothing, and
+   * {@code none} matches everything. With no labels made, a label matches nothing either ({@link
+   * LabelsTest} filters by them).
    */
   @Test
   void unmodelledFilters() {

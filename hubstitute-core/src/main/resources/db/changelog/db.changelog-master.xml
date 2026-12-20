@@ -19,5 +19,6 @@
   <include file="changes/0008-actions-secrets-and-variables.xml" relativeToChangelogFile="true"/>
   <include file="changes/0009-releases.xml" relativeToChangelogFile="true"/>
   <include file="changes/0010-run-display-title.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0011-labels.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
