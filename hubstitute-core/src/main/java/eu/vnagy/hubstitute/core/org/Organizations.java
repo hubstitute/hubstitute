@@ -7,6 +7,7 @@ import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import io.ebean.DuplicateKeyException;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +58,21 @@ public class Organizations {
     }
     memberships.save(new Membership(org, admin, MembershipRole.ADMIN));
     return org;
+  }
+
+  /**
+   * {@code GET /user/orgs}: the organisations the caller is a member of, oldest first. A person's
+   * credential only, as on GitHub.
+   */
+  @Transactional(readOnly = true)
+  public List<Account> forUser(AuthenticatedAccount caller) {
+    if (caller == null) {
+      throw ApiException.requiresAuthentication();
+    }
+    if (!caller.personal()) {
+      throw ApiException.forbidden("Resource not accessible by integration");
+    }
+    return memberships.ofUser(caller.id()).stream().map(Membership::getOrganization).toList();
   }
 
   @Transactional(readOnly = true)

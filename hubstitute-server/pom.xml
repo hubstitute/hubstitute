@@ -39,6 +39,12 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- The web UI's built files (DESIGN.md §9) -->
+        <dependency>
+            <groupId>eu.vnagy.hubstitute</groupId>
+            <artifactId>hubstitute-ui</artifactId>
+            <scope>runtime</scope>
+        </dependency>
 
         <!-- Only the act suite has it on its classpath (see the Surefire executions). -->
         <dependency>
@@ -116,6 +122,13 @@
             <version>${lazysodium.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- Drives the web UI in a real browser (DESIGN.md §10); the browser runs in a container -->
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>${playwright.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Validates every response against the OpenAPI description (DESIGN.md §4) -->
         <dependency>
             <groupId>com.atlassian.oai</groupId>
@@ -145,6 +158,11 @@
                 <configuration>
                     <!-- Ebean's DDL generation (SchemaTest) writes into the working directory -->
                     <workingDirectory>${project.build.directory}/surefire-workdir</workingDirectory>
+                    <systemPropertyVariables>
+                        <!-- The UI tests' Keycloak gets the demo realm -->
+                        <hubstitute.keycloak-realm>${project.basedir}/../deploy/keycloak/hubstitute-realm.json</hubstitute.keycloak-realm>
+                        <hubstitute.playwright-version>${playwright.version}</hubstitute.playwright-version>
+                    </systemPropertyVariables>
                 </configuration>
                 <executions>
                     <!-- The main suite runs without an executor: runs stay queued (DESIGN.md §8). -->

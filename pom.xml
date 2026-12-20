@@ -24,6 +24,7 @@
         <module>hubstitute-core</module>
         <module>hubstitute-executor-mock</module>
         <module>hubstitute-executor-act</module>
+        <module>hubstitute-ui</module>
         <module>hubstitute-server</module>
         <module>hubstitute-coverage</module>
     </modules>
@@ -55,6 +56,8 @@
         <okhttp.version>5.5.1</okhttp.version>
         <openapi-request-validator.version>3.0.0</openapi-request-validator.version>
         <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
+        <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+        <playwright.version>1.66.1</playwright.version>
         <!-- Newer than Spring Boot's managed version, which predates Java 27 -->
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
     </properties>
@@ -74,6 +77,11 @@
             <dependency>
                 <groupId>eu.vnagy.hubstitute</groupId>
                 <artifactId>hubstitute-executor-mock</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.vnagy.hubstitute</groupId>
+                <artifactId>hubstitute-ui</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -2,6 +2,7 @@ package eu.vnagy.hubstitute.core.org;
 
 import eu.vnagy.hubstitute.core.account.Account;
 import io.ebean.Database;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -25,6 +26,17 @@ public class MembershipRepository {
         .eq("organization", organization)
         .eq("user.id", userId)
         .findOneOrEmpty();
+  }
+
+  /** A user's memberships, with their organisations, oldest organisation first. */
+  public List<Membership> ofUser(long userId) {
+    return database
+        .find(Membership.class)
+        .fetch("organization")
+        .where()
+        .eq("user.id", userId)
+        .orderBy("organization.id")
+        .findList();
   }
 
   public void save(Membership membership) {

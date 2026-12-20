@@ -72,7 +72,10 @@ public class SecurityConfiguration {
                     "/_hubstitute/health",
                     "/_hubstitute/health/**",
                     "/_hubstitute/logs/*/*",
-                    "/_hubstitute/release-assets/*/*")
+                    "/_hubstitute/release-assets/*/*",
+                    // The web UI holds no data: it calls the API with the user's token.
+                    "/_hubstitute/ui",
+                    "/_hubstitute/ui/**")
                 .permitAll()
                 .requestMatchers(
                     "/_hubstitute/**",

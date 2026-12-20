@@ -7,3 +7,7 @@ target/
 
 # Written by Ebean DDL generation (SchemaTest) when run from an IDE
 *-create-all.sql
+
+# The web UI's Node (frontend-maven-plugin) and npm packages
+hubstitute-ui/node/
+hubstitute-ui/node_modules/

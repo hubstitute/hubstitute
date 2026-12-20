@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -254,6 +255,45 @@ public class Repos {
    * workflow's {@code GITHUB_TOKEN} may push to its run's repository, and read public ones. An
    * installation token has its permission on its repositories; an app's JWT reads public ones.
    */
+  /**
+   * {@code GET /user/repos}: the caller's own repositories, and those of their organisations. A
+   * person's credential only: installations and workflows have no repositories of their own.
+   */
+  @Transactional(readOnly = true)
+  public List<Visible> forUser(AuthenticatedAccount caller, boolean own, boolean organizations) {
+    if (caller == null) {
+      throw ApiException.requiresAuthentication();
+    }
+    if (!caller.personal()) {
+      throw ApiException.forbidden("Resource not accessible by integration");
+    }
+    List<Account> owners = new ArrayList<>();
+    if (own) {
+      accounts.findById(caller.id()).ifPresent(owners::add);
+    }
+    if (organizations) {
+      memberships.ofUser(caller.id()).forEach(m -> owners.add(m.getOrganization()));
+    }
+    return visible(repos.ownedBy(owners), caller);
+  }
+
+  /** {@code GET /orgs/{org}/repos}: the organisation's repositories the caller can see. */
+  @Transactional(readOnly = true)
+  public List<Visible> forOrganization(Account organization, AuthenticatedAccount caller) {
+    return visible(repos.ownedBy(List.of(organization)), caller);
+  }
+
+  private List<Visible> visible(List<Repo> found, AuthenticatedAccount caller) {
+    List<Visible> visible = new ArrayList<>();
+    for (Repo repo : found) {
+      RepoPermission permission = permission(repo, caller);
+      if (permission != RepoPermission.NONE) {
+        visible.add(new Visible(repo, permission));
+      }
+    }
+    return visible;
+  }
+
   @Transactional(readOnly = true)
   public RepoPermission permission(Repo repo, AuthenticatedAccount caller) {
     RepoPermission granted = RepoPermission.NONE;

@@ -1,0 +1,75 @@
+{
+  "realm": "hubstitute",
+  "displayName": "hubstitute (demo)",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "hubstitute-admin",
+        "description": "Site admins of hubstitute: the GHES admin API and /_hubstitute"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "hubstitute-ui",
+      "name": "hubstitute's web UI: a browser app, so a public client with the code flow and PKCE",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["${HUBSTITUTE_URL:http://localhost:8080}/_hubstitute/ui/*"],
+      "webOrigins": ["${HUBSTITUTE_URL:http://localhost:8080}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${HUBSTITUTE_URL:http://localhost:8080}/_hubstitute/ui/*"
+      },
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "hubstitute-cli",
+      "name": "Tokens for scripts (curl): the password grant. A demo convenience, not for production",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@example.com",
+      "emailVerified": true,
+      "firstName": "Site",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "admin", "temporary": false }],
+      "realmRoles": ["default-roles-hubstitute", "hubstitute-admin"]
+    },
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.com",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Example",
+      "credentials": [{ "type": "password", "value": "alice", "temporary": false }],
+      "realmRoles": ["default-roles-hubstitute"]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.com",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Example",
+      "credentials": [{ "type": "password", "value": "bob", "temporary": false }],
+      "realmRoles": ["default-roles-hubstitute"]
+    }
+  ]
+}

@@ -3,6 +3,8 @@ package eu.vnagy.hubstitute.core.repo;
 import eu.vnagy.hubstitute.core.account.Account;
 import io.ebean.Database;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -24,6 +26,14 @@ public class RepoRepository {
         .eq("owner.loginKey", Account.loginKey(ownerLogin))
         .eq("nameKey", Repo.nameKey(name))
         .findOneOrEmpty();
+  }
+
+  /** The repositories of these owners, with their owners. */
+  public List<Repo> ownedBy(Collection<Account> owners) {
+    if (owners.isEmpty()) {
+      return List.of();
+    }
+    return database.find(Repo.class).fetch("owner").where().in("owner", owners).findList();
   }
 
   public Optional<Repo> findById(long id) {

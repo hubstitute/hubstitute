@@ -54,25 +54,36 @@ The coverage report ends up in `hubstitute-coverage/target/site/jacoco/`.
 
 ## Running locally
 
-`compose.yaml` starts hubstitute with PostgreSQL and
-[mock-oauth2-server](https://github.com/navikt/mock-oauth2-server) as the OIDC provider. Any
-`client_id` gets a token for a user of that name; `admin` is a site admin.
+`compose.yaml` starts hubstitute with PostgreSQL and [Keycloak](https://www.keycloak.org/) as
+the OIDC provider, with a demo realm (`deploy/keycloak/hubstitute-realm.json`): the users
+`alice`, `bob` and `admin` (a site admin), each with their name as the password.
 
 ```bash
 mvn package -DskipTests
 docker compose up --build        # or: podman compose up --build
+```
 
-TOKEN=$(curl -s localhost:8081/default/token -d grant_type=client_credentials \
-          -d client_id=alice -d client_secret=x | jq -r .access_token)
+Then open the web UI at <http://localhost:8080/_hubstitute/ui/> and log in. It covers
+repositories (browsing and editing files), issues, pull requests, Actions runs, organisations
+and tokens.
+
+Scripts get tokens from Keycloak with the password grant:
+
+```bash
+token() {
+  curl -s localhost:8081/realms/hubstitute/protocol/openid-connect/token -d grant_type=password \
+    -d client_id=hubstitute-cli -d username="$1" -d password="$1" | jq -r .access_token
+}
+TOKEN=$(token alice)
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/user
 ```
 
-GitHub clients are usually configured with a personal access token. As a site admin, create an
-organisation, a user for your system under test, and a token for that user:
+GitHub clients are usually configured with a personal access token (the UI's Tokens page makes
+them too). As a site admin, create an organisation, a user for your system under test, and a
+token for that user:
 
 ```bash
-ADMIN=$(curl -s localhost:8081/default/token -d grant_type=client_credentials \
-          -d client_id=admin -d client_secret=x | jq -r .access_token)
+ADMIN=$(token admin)
 curl -H "Authorization: Bearer $ADMIN" localhost:8080/admin/users -d '{"login": "ci-bot"}'
 curl -H "Authorization: Bearer $ADMIN" localhost:8080/admin/organizations \
      -d '{"login": "octo-org", "admin": "ci-bot"}'
@@ -117,6 +128,9 @@ hubstitute is configured with Spring Boot properties or environment variables:
 | `hubstitute.auth.login-claim` | `preferred_username` | Claim holding the GitHub login |
 | `hubstitute.auth.admin-claim` | `realm_access.roles` | Claim (dotted path) holding roles |
 | `hubstitute.auth.admin-role` | `hubstitute-admin` | Role that makes a site admin |
+| `hubstitute.ui.client-id` | `hubstitute-ui` | The web UI's public OIDC client (code flow with PKCE) |
+| `hubstitute.ui.issuer-uri` | `hubstitute.auth.issuer-uri` | Where the web UI's users log in |
+| `hubstitute.ui.scope` | `openid profile email` | Scopes the web UI asks for |
 
 In the Docker image, `HUBSTITUTE_EXECUTOR=act` runs workflows with the bundled act; by default
 (`none`) runs stay queued. act starts the jobs through the container runtime at

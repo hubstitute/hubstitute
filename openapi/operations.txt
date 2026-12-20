@@ -8,12 +8,15 @@
 users/get-authenticated
 users/get-by-username
 orgs/get
+orgs/list-for-authenticated-user
 orgs/get-membership-for-user
 orgs/set-membership-for-user
 orgs/remove-membership-for-user
 orgs/check-membership-for-user
 repos/create-for-authenticated-user
 repos/create-in-org
+repos/list-for-authenticated-user
+repos/list-for-org
 repos/get
 repos/update
 repos/delete

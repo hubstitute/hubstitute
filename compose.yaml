@@ -1,16 +1,18 @@
-# Quickstart: hubstitute with PostgreSQL and a development OIDC provider
-# (navikt/mock-oauth2-server). See README.md, "Running locally".
+# Quickstart: hubstitute with PostgreSQL and Keycloak, its realm from deploy/keycloak.
+# See README.md, "Running locally".
 #
 #   mvn package -DskipTests
 #   docker compose up --build
 #
-# Get a token for any user (the client_id becomes the login), then call the API:
+# Open http://localhost:8080/_hubstitute/ui/ and log in as alice/alice, bob/bob or admin/admin
+# (a site admin). Scripts get tokens with the password grant:
 #
-#   TOKEN=$(curl -s localhost:8081/default/token -d grant_type=client_credentials \
-#             -d client_id=alice -d client_secret=x | jq -r .access_token)
+#   TOKEN=$(curl -s localhost:8081/realms/hubstitute/protocol/openid-connect/token \
+#             -d grant_type=password -d client_id=hubstitute-cli \
+#             -d username=alice -d password=alice | jq -r .access_token)
 #   curl -H "Authorization: Bearer $TOKEN" localhost:8080/user
 #
-# client_id=admin gets the admin role.
+# Keycloak's admin console is at http://localhost:8081/admin (admin/admin).
 
 services:
   postgres:
@@ -24,36 +26,21 @@ services:
       interval: 2s
       retries: 30
 
-  oidc:
-    image: ghcr.io/navikt/mock-oauth2-server:8.1.0
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--import-realm"]
     ports:
       - "8081:8080"
     environment:
-      # "$$" keeps compose from interpolating the provider's own ${clientId} template.
-      JSON_CONFIG: |
-        {
-          "tokenCallbacks": [
-            {
-              "issuerId": "default",
-              "requestMappings": [
-                {
-                  "requestParam": "client_id",
-                  "match": "admin",
-                  "claims": {
-                    "sub": "admin",
-                    "preferred_username": "admin",
-                    "realm_access": { "roles": ["hubstitute-admin"] }
-                  }
-                },
-                {
-                  "requestParam": "client_id",
-                  "match": ".*",
-                  "claims": { "sub": "$${clientId}", "preferred_username": "$${clientId}" }
-                }
-              ]
-            }
-          ]
-        }
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Browsers and scripts reach Keycloak at localhost:8081, so that's the issuer, also when
+      # hubstitute fetches the keys from inside the compose network.
+      KC_HOSTNAME: http://localhost:8081
+      # Where the realm's UI client may redirect to (deploy/keycloak/hubstitute-realm.json).
+      HUBSTITUTE_URL: http://localhost:8080
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro,z
 
   hubstitute:
     build: hubstitute-server
@@ -62,17 +49,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      oidc:
+      keycloak:
         condition: service_started
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hubstitute
       SPRING_DATASOURCE_USERNAME: hubstitute
       SPRING_DATASOURCE_PASSWORD: hubstitute
       HUBSTITUTE_EXTERNAL_URL: http://localhost:8080
-      # Clients get tokens from localhost:8081, so that's the issuer in the tokens. Inside the
-      # compose network the provider is "oidc", so the keys are fetched from there.
-      HUBSTITUTE_AUTH_ISSUER_URI: http://localhost:8081/default
-      HUBSTITUTE_AUTH_JWK_SET_URI: http://oidc:8080/default/jwks
+      # Tokens name localhost:8081 as their issuer. Inside the compose network Keycloak is
+      # "keycloak", so the keys are fetched from there.
+      HUBSTITUTE_AUTH_ISSUER_URI: http://localhost:8081/realms/hubstitute
+      HUBSTITUTE_AUTH_JWK_SET_URI: http://keycloak:8080/realms/hubstitute/protocol/openid-connect/certs
     volumes:
       - repositories:/var/lib/hubstitute
 

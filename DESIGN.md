@@ -35,13 +35,14 @@ It serves two use cases, which drive every decision below:
   are all driven through an HTTP admin API.
 - Optional real workflow execution with [nektos/act](https://github.com/nektos/act).
 - Runs as a Docker container. Running in-process from JUnit is a later goal (see §13).
+- A web UI for the people using a local environment: see what's there and change it (§9, "Web
+  UI"). It's hubstitute's own, not a copy of GitHub's pages or URLs.
 
 ### Non-goals (for now)
 
 - GraphQL API.
 - Webhook delivery.
 - SSH git transport.
-- A web UI.
 - High availability, or more than one instance on the same data.
 - Being a GitHub replacement for humans. hubstitute is a test and development tool.
 - Databases other than PostgreSQL (e.g. H2). The SQL stays database-independent, so this can
@@ -79,6 +80,8 @@ hubstitute-core            REST API, domain model, persistence, JGit storage, au
                            Executor SPI, admin API (/_hubstitute)
 hubstitute-executor-mock   Executor whose run outcomes the test controls via the admin API
 hubstitute-executor-act    Executor that really runs workflows with nektos/act
+hubstitute-ui              The web UI (React, TypeScript, Vite), built into a jar of static
+                           files (§9, "Web UI")
 hubstitute-server          Runnable Spring Boot application and Docker image. Also holds the
                            integration test suite (see §10)
 hubstitute-junit           (later) JUnit 5 extension: launcher + typed admin API client
@@ -215,8 +218,8 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Rate limit | `GET /rate_limit` |
 | Admin (GHES-shaped) | `POST /admin/users`, `POST /admin/organizations`, `POST`/`DELETE /admin/users/{username}/authorizations` |
 | Tokens (GHES-shaped) | `POST /authorizations` (create a token for the caller) |
-| Orgs | `GET /orgs/{org}`, org membership (minimal) |
-| Repositories | `POST /user/repos`, `POST /orgs/{org}/repos`, `GET`/`PATCH`/`DELETE /repos/{owner}/{repo}`, branches, tags |
+| Orgs | `GET /orgs/{org}`, `GET /user/orgs`, org membership (minimal) |
+| Repositories | `POST`/`GET /user/repos`, `POST`/`GET /orgs/{org}/repos`, `GET`/`PATCH`/`DELETE /repos/{owner}/{repo}`, branches, tags |
 | Contents | `GET`/`PUT`/`DELETE /repos/{owner}/{repo}/contents/{path}` |
 | Git Data | blobs, trees, commits: create and get. Refs: get, list, create, update, delete (and the older `GET …/git/refs[/{ref}]`). |
 | Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
@@ -231,8 +234,8 @@ More endpoints are added as consumers need them. Each new endpoint means adding 
 
 ## 5. Identity and authentication
 
-hubstitute has **no passwords, login UI or authentication flows.** Identity comes from any OIDC
-provider (Keycloak, Dex, …). hubstitute keeps only the GitHub-side data: logins, numeric IDs,
+hubstitute has **no passwords, login pages or authentication flows of its own.** Identity comes
+from any OIDC provider (Keycloak, Dex, …); the web UI logs its users in there (§9, "Web UI"). hubstitute keeps only the GitHub-side data: logins, numeric IDs,
 organisations, memberships and tokens.
 
 ### Two kinds of credentials, accepted on every GitHub endpoint
@@ -301,9 +304,10 @@ Since everything is protected by role, all of it shares one port. Without creden
 API answers `401`; a user without the role gets `403 Must be a site administrator`.
 
 An OIDC issuer is therefore **mandatory**: it's the only way the first user gets in. The Docker
-quickstart ships a compose file with
-[navikt/mock-oauth2-server](https://github.com/navikt/mock-oauth2-server) (MIT), and tests use
-the same server in-process. Being a real OIDC server that issues real signed tokens, it doesn't
+quickstart's compose file runs Keycloak with a demo realm (`deploy/keycloak`: users, the UI's
+client, a password-grant client for scripts). The API tests use
+[navikt/mock-oauth2-server](https://github.com/navikt/mock-oauth2-server) (MIT) in-process, and
+the UI tests a Keycloak container with the same demo realm. Being a real OIDC server that issues real signed tokens, it doesn't
 break the "no mocks" rule. In tests it runs on its Netty server; its OkHttp `mockwebserver`
 dependency is excluded, since the enforcer bans it.
 
@@ -419,6 +423,13 @@ permissions. Webhooks, events and app manifests aren't modelled.
 - Not modelled, so constant: forks, stars, watchers, topics, languages, licences, Pages, `size`
   (0). Branches are never protected; commits are never verified.
 - Branches are listed by name; tags too (GitHub's order isn't documented).
+- Lists: `GET /user/repos` has the caller's own repositories and their organisations' (there are
+  no outside collaborators, so `collaborator` finds nothing), with `visibility`, `affiliation`,
+  `type` (not with the other two: `422`), `sort`, `direction`, `since` and `before`.
+  `GET /orgs/{org}/repos` has what the caller can see; `type=member` means through the
+  membership, and `forks` finds nothing. Orders tie-break by age. `GET /user/repos` and
+  `GET /user/orgs` (the caller's organisations, oldest first) are a person's: an installation or
+  workflow token gets `403 Resource not accessible by integration`.
 
 ### Issues (v1)
 
@@ -897,6 +908,32 @@ endpoints from §5.
 Test control goes through HTTP rather than Java objects, so it works identically whether
 hubstitute runs in a container, in Kubernetes or, later, in-process.
 
+### Web UI
+
+The web UI is a single-page app at `/_hubstitute/ui/`: like the admin API, under a path no
+GitHub URL has. (`/app` would clash with GitHub's `GET /app`.) Its pages have their own scheme
+(`/_hubstitute/ui/repos/{owner}/{repo}/issues/1`, …), not GitHub's.
+
+- **What it does:** repositories (list, create, browse and edit files at any branch), issues
+  (list, open, comment, close, reopen), pull requests (open, comment, merge, close), Actions
+  (runs and their jobs, steps and logs; dispatch; cancel), organisations (list; site admins
+  create them) and tokens (create). Everything goes through the GitHub API with the user's
+  access token, so the UI can do only what the API can. Markdown is shown as plain text.
+- **Logging in:** OIDC authorization code flow with PKCE, in the browser (oidc-client-ts), against
+  `hubstitute.ui.issuer-uri` (by default the API's issuer), with the public client
+  `hubstitute.ui.client-id`. The UI learns both from `/_hubstitute/ui/config.json`. The
+  provider's client needs `<external-url>/_hubstitute/ui/*` as redirect and post-logout redirect
+  URI. Every page needs a logged-in user: there's no anonymous browsing. Browsers only do PKCE's
+  crypto on secure origins, so the UI must be served over https or from localhost.
+- **Caching:** the assets have content hashes in their names, and are `Cache-Control:
+  max-age=31536000, public, immutable`. Everything else (index.html, config.json) is
+  `no-cache`, revalidated with `Last-Modified`. The UI's own pages (paths without a file
+  extension) are index.html; a missing file is a 404.
+- **Build:** `hubstitute-ui` runs `npm ci` and `npm run build` (type check, Vite) through the
+  frontend-maven-plugin, with a pinned Node downloaded into the module. The jar holds the files
+  under `hubstitute-ui/`, and the server depends on it. `npm run dev` serves the UI with hot
+  reloading, proxying everything else to a hubstitute on port 8080.
+
 The Spring Boot Actuator base path is also `/_hubstitute`, so management endpoints can't clash
 with GitHub paths such as `/{owner}/{repo}.git` (GitHub logins can't start with `_`). Only health
 is exposed: `/_hubstitute/health`, plus `/liveness` and `/readiness` for Kubernetes probes. Unlike
@@ -947,6 +984,14 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
   exercised operations in its own file, and `OperationCoverageIT` reads both. Redirects count
   as exercised too: some operations only answer with one. The act tests skip themselves without
   act on the classpath, and the queued-run tests with it, so `-Dtest=…` works for either.
+- **UI tests:** Playwright drives the web UI in a real Chromium, with a real Keycloak (the demo
+  realm), both Testcontainers on one container network. The browser runs in Playwright's image
+  (`run-server`), the Java client in the test. It reaches hubstitute through Testcontainers'
+  host port forwarding, and Keycloak by its network alias, which is the issuer; hubstitute
+  fetches Keycloak's keys through the mapped port (`jwk-set-uri`). Each test makes its own
+  Keycloak users through Keycloak's admin API, logs in on Keycloak's login page, and checks what
+  the UI did through the API too. The API responses the UI gets are validated like any other.
+  Chromium is told to treat the UI's origin as secure, since it's neither https nor localhost.
 - **Contract tests against real github.com:** later (§13).
 
 ## 11. Packaging and deployment
@@ -1137,6 +1182,19 @@ a seeded workflow end to end.
 **Status:** the image's executor selection, the Helm chart and the kind quickstart are done
 (§11), ahead of phases 8 and 9. Left: executor-mock in the image, once it exists.
 
+### Phase 11: Web UI
+
+- The web UI (§9, "Web UI"): repositories, files, issues, pull requests, Actions, organisations
+  and tokens, logging in with the OIDC provider.
+- The lists it needs: `GET /user/repos`, `GET /orgs/{org}/repos`, `GET /user/orgs`.
+- Keycloak in the compose quickstart, with a demo realm.
+
+**Done when:** browser tests log in on Keycloak's page, create a repository and edit a file, open,
+comment on and close an issue, open and merge a pull request, run and cancel a workflow, create
+an organisation and a token.
+
+**Status:** done.
+
 ## 13. Later
 
 - `hubstitute-junit`: a JUnit 5 extension that starts hubstitute in-process (probably in an
@@ -1147,7 +1205,9 @@ a seeded workflow end to end.
 - Choosing an executor per workflow. A Kubernetes-native
   act executor.
 - Reviews, commit statuses, check runs, collaborators. Release notes generation.
-- Webhooks, GitHub App manifests and user-to-server tokens, GraphQL, SSH transport, a read-only web UI.
+- Webhooks, GitHub App manifests and user-to-server tokens, GraphQL, SSH transport.
+- In the web UI: Markdown rendering, anonymous browsing of public repositories, code review
+  (diffs, review comments), settings (secrets, variables, labels, members).
 - Databases other than PostgreSQL, starting with H2, and running the suite against each.
 - Serving avatars (`/_hubstitute/avatars/...`).
 

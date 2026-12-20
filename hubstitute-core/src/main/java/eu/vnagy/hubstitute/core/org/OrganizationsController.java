@@ -2,10 +2,14 @@ package eu.vnagy.hubstitute.core.org;
 
 import eu.vnagy.hubstitute.core.account.Account;
 import eu.vnagy.hubstitute.core.api.ApiUrls;
+import eu.vnagy.hubstitute.core.api.Paginator;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.github.model.OrgMembership;
 import eu.vnagy.hubstitute.core.github.model.OrganizationFull;
+import eu.vnagy.hubstitute.core.github.model.OrganizationSimple;
 import eu.vnagy.hubstitute.core.github.model.OrgsSetMembershipForUserRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -13,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -22,11 +27,29 @@ public class OrganizationsController {
   private final OrganizationRepresentations representations;
   private final ApiUrls urls;
 
+  private final Paginator paginator;
+
   public OrganizationsController(
-      Organizations organizations, OrganizationRepresentations representations, ApiUrls urls) {
+      Organizations organizations,
+      OrganizationRepresentations representations,
+      ApiUrls urls,
+      Paginator paginator) {
     this.organizations = organizations;
     this.representations = representations;
     this.urls = urls;
+    this.paginator = paginator;
+  }
+
+  /** {@code orgs/list-for-authenticated-user} */
+  @GetMapping("/user/orgs")
+  public ResponseEntity<List<OrganizationSimple>> listForAuthenticatedUser(
+      @RequestParam(name = "per_page", required = false) String perPage,
+      @RequestParam(required = false) String page,
+      @AuthenticationPrincipal AuthenticatedAccount caller,
+      HttpServletRequest request) {
+    List<OrganizationSimple> orgs =
+        organizations.forUser(caller).stream().map(representations::simple).toList();
+    return paginator.page(orgs, perPage, page, request);
   }
 
   /** {@code orgs/get} */

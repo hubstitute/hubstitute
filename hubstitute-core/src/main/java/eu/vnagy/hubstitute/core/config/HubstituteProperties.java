@@ -15,13 +15,29 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     directory.
  * @param auth identity settings (DESIGN.md §5)
  * @param actions GitHub Actions settings (DESIGN.md §8)
+ * @param ui the web UI (DESIGN.md §9)
  */
 @ConfigurationProperties("hubstitute")
 public record HubstituteProperties(
     @DefaultValue("http://localhost:8080") URI externalUrl,
     @DefaultValue("data") Path dataDir,
     @DefaultValue Auth auth,
-    @DefaultValue Actions actions) {
+    @DefaultValue Actions actions,
+    @DefaultValue Ui ui) {
+
+  /**
+   * @param clientId the UI's OIDC client: a public one (no secret), with the authorization code
+   *     flow and PKCE, and {@code <external-url>/_hubstitute/ui/*} as redirect URI
+   * @param issuerUri where the UI's users log in. Optional: by default, {@code auth.issuer-uri},
+   *     whose tokens hubstitute accepts
+   * @param scope the scopes the UI asks for
+   * @param location where the built UI is: in the {@code hubstitute-ui} jar by default
+   */
+  public record Ui(
+      @DefaultValue("hubstitute-ui") String clientId,
+      URI issuerUri,
+      @DefaultValue("openid profile email") String scope,
+      @DefaultValue("classpath:/hubstitute-ui/") String location) {}
 
   /**
    * @param secretKey the key Actions secrets are encrypted with in the database: 32 bytes, Base64.

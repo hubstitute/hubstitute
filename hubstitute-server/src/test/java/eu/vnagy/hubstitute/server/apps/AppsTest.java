@@ -118,6 +118,13 @@ class AppsTest extends IntegrationTest {
     assertThat(OffsetDateTime.parse(minted.json().get("expires_at").asString()).toInstant())
         .isCloseTo(Instant.now().plus(Duration.ofHours(1)), within(Duration.ofMinutes(1)));
     assertThat(minted.json().get("repository_selection").asString()).isEqualTo("selected");
+    // An installation has no repositories or organisations of its own.
+    for (String path : List.of("/user/repos", "/user/orgs")) {
+      Api.Response mine = api().get(path, auth(token));
+      assertThat(mine.status()).as(path).isEqualTo(403);
+      assertThat(mine.json().get("message").asString())
+          .isEqualTo("Resource not accessible by integration");
+    }
     assertThat(minted.json().get("permissions").get("contents").asString()).isEqualTo("write");
     assertThat(names(minted.json().get("repositories"))).containsExactly("one");
 
