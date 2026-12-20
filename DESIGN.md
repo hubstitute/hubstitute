@@ -950,7 +950,9 @@ GitHub URL has. (`/app` would clash with GitHub's `GET /app`.) Its pages have th
   (list, open, comment, close, reopen), pull requests (open, comment, merge, close), Actions
   (runs and their jobs, steps and logs; dispatch; cancel; re-run, and earlier attempts), organisations (list; site admins
   create them) and tokens (create). Everything goes through the GitHub API with the user's
-  access token, so the UI can do only what the API can. Markdown is shown as plain text.
+  access token, so the UI can do only what the API can. Issue and pull request bodies and
+  comments are Markdown, rendered as GitHub-flavoured Markdown (tables, task lists, autolinks;
+  line breaks kept, as GitHub does in comments) with `react-markdown`; raw HTML is shown as text.
 - **Logging in:** OIDC authorization code flow with PKCE, in the browser (oidc-client-ts), against
   `hubstitute.ui.issuer-uri` (by default the API's issuer), with the public client
   `hubstitute.ui.client-id`. The UI learns both from `/_hubstitute/ui/config.json`. The
@@ -1251,7 +1253,7 @@ an organisation and a token.
   act executor.
 - Reviews, commit statuses, check runs, collaborators. Release notes generation.
 - Webhooks, GitHub App manifests and user-to-server tokens, GraphQL, SSH transport.
-- In the web UI: Markdown rendering, anonymous browsing of public repositories, code review
+- In the web UI: anonymous browsing of public repositories, code review
   (diffs, review comments), settings (secrets, variables, labels, members).
 - Databases other than PostgreSQL, starting with H2, and running the suite against each.
 - Serving avatars (`/_hubstitute/avatars/...`).

@@ -58,6 +58,42 @@ class IssuesUiTest extends UiTest {
     expect(issues()).containsText("Found a bug");
   }
 
+  /**
+   * Bodies and comments are GitHub Flavored Markdown: headings, links (bare URLs too), lists. Raw
+   * HTML stays text, and links to anything but http(s) and mailto go nowhere.
+   */
+  @Test
+  void bodiesAndCommentsAreMarkdown() {
+    KeycloakUsers.User alice = KeycloakUsers.create("alice", false);
+    String repo = "/repos/" + alice.username() + "/example-repo";
+    api().post("/user/repos", json("name", "example-repo", "auto_init", true), bearer(alice));
+    api()
+        .post(
+            repo + "/issues",
+            json(
+                "title",
+                "Markdown",
+                "body",
+                "## Results\n\nSee [the docs](https://docs.example.test/guide).\n"
+                    + "<b>raw</b> and [a trap](javascript:alert(1))"),
+            bearer(alice));
+    api()
+        .post(
+            repo + "/issues/1/comments",
+            json("body", "- Pull Request: http://git.example.test/octo-org/example-repo/pull/3"),
+            bearer(alice));
+
+    logIn(alice, repo.substring(1) + "/issues/1");
+
+    expect(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Results")))
+        .isVisible();
+    expect(link("the docs")).hasAttribute("href", "https://docs.example.test/guide");
+    expect(link("http://git.example.test/octo-org/example-repo/pull/3"))
+        .hasAttribute("href", "http://git.example.test/octo-org/example-repo/pull/3");
+    expect(page.getByText("<b>raw</b>", new Page.GetByTextOptions().setExact(false))).isVisible();
+    assertThat(page.locator("a[href^='javascript']").count()).isZero();
+  }
+
   private com.microsoft.playwright.Locator issues() {
     return page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Issues"));
   }

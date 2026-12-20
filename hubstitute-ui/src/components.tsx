@@ -1,3 +1,6 @@
+import Markdown from 'react-markdown'
+import remarkBreaks from 'remark-breaks'
+import remarkGfm from 'remark-gfm'
 import { cloneElement, useId, type ReactElement, type ReactNode } from 'react'
 
 export function Loading({ what = 'Loading' }: { what?: string }) {
@@ -15,9 +18,18 @@ export function ErrorBox({ error }: { error: unknown }) {
   )
 }
 
-/** Text as the user wrote it: GitHub's Markdown isn't rendered (yet). */
+/**
+ * What the user wrote, as GitHub renders it: GitHub Flavored Markdown, with line breaks kept. Raw
+ * HTML isn't rendered, and links only go to http(s) and mailto (react-markdown's defaults).
+ */
 export function Text({ children }: { children: string | null | undefined }) {
-  return children ? <div className="text">{children}</div> : <p className="muted">No description.</p>
+  return children ? (
+    <div className="text">
+      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]}>{children}</Markdown>
+    </div>
+  ) : (
+    <p className="muted">No description.</p>
+  )
 }
 
 export function When({ at }: { at: string }) {

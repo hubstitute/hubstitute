@@ -208,8 +208,31 @@ pre.log {
 }
 
 .text {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.text > :first-child {
+  margin-top: 0;
+}
+
+.text > :last-child {
+  margin-bottom: 0;
+}
+
+.text pre {
+  padding: 0.5rem;
+  overflow: auto;
+  background: var(--panel);
+}
+
+.text table {
+  border-collapse: collapse;
+}
+
+.text th,
+.text td {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
 }
 
 .muted {
