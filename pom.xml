@@ -41,6 +41,8 @@
         <hubstitute.openapi.ghes.spec>${hubstitute.openapi.dir}/github/ghes-3.23.2026-03-10.json</hubstitute.openapi.ghes.spec>
         <hubstitute.openapi.ghes.operations>${hubstitute.openapi.dir}/operations-ghes.txt</hubstitute.openapi.ghes.operations>
 
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <lazysodium.version>5.2.0</lazysodium.version>
         <ebean.version>19.6.0</ebean.version>
         <ebean-maven-plugin.version>19.8.0</ebean-maven-plugin.version>
         <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>

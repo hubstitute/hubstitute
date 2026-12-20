@@ -109,6 +109,13 @@
             <version>${github-api.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- libsodium, as clients encrypt Actions secrets with it -->
+        <dependency>
+            <groupId>com.goterl</groupId>
+            <artifactId>lazysodium-java</artifactId>
+            <version>${lazysodium.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Validates every response against the OpenAPI description (DESIGN.md §4) -->
         <dependency>
             <groupId>com.atlassian.oai</groupId>

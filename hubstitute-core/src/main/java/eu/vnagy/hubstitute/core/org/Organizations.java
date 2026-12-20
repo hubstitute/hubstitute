@@ -64,10 +64,14 @@ public class Organizations {
     return accounts.findOrganization(login).orElseThrow(ApiException::notFound);
   }
 
-  /** Owners and site admins see an organisation's private details. */
+  /**
+   * Owners and site admins see an organisation's private details. A workflow's {@code GITHUB_TOKEN}
+   * doesn't, whoever its actor is: it works for its run's repository only (DESIGN.md §5).
+   */
   @Transactional(readOnly = true)
   public boolean canAdminister(Account org, AuthenticatedAccount caller) {
     return caller != null
+        && caller.repositoryId() == null
         && (caller.siteAdmin()
             || memberships.find(org, caller.id()).map(Membership::isOwner).orElse(false));
   }

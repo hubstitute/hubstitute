@@ -175,8 +175,10 @@ public class ActExecutor implements Executor {
             .resolve(run.workflow());
 
     Path event = Files.writeString(directory.resolve("event.json"), run.eventPayload());
-    Path secrets = directory.resolve("secrets");
-    Files.writeString(secrets, "GITHUB_TOKEN=" + run.token() + "\n");
+    Map<String, String> secretValues = new java.util.LinkedHashMap<>(run.secrets());
+    secretValues.put("GITHUB_TOKEN", run.token());
+    Path secrets = Files.writeString(directory.resolve("secrets"), dotenv(secretValues));
+    Path variables = Files.writeString(directory.resolve("variables"), dotenv(run.variables()));
 
     List<String> command = new ArrayList<>();
     command.addAll(
@@ -195,6 +197,8 @@ public class ActExecutor implements Executor {
             "--pull=" + pull,
             "--secret-file",
             secrets.toString(),
+            "--var-file",
+            variables.toString(),
             "--actor",
             run.actor()));
     for (String platform : platforms) {
@@ -269,6 +273,33 @@ public class ActExecutor implements Executor {
     } catch (org.eclipse.jgit.api.errors.GitAPIException e) {
       throw new IOException("Can't check out " + run.repository() + " at " + run.headSha(), e);
     }
+  }
+
+  /**
+   * Values as act reads its secret and variable files (dotenv): single-quoted, which keeps them as
+   * they are, unless they hold a single quote; then double-quoted, with escapes, and {@code $}
+   * escaped so that it isn't expanded.
+   */
+  static String dotenv(Map<String, String> values) {
+    StringBuilder file = new StringBuilder();
+    values.forEach((name, value) -> {
+      file.append(name).append('=');
+      if (value.indexOf('\'') < 0) {
+        file.append('\'').append(value).append('\'');
+      } else {
+        file.append('"')
+            .append(
+                value
+                    .replace("\\", "\\\\")
+                    .replace("\"", "\\\"")
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\r")
+                    .replace("$", "\\$"))
+            .append('"');
+      }
+      file.append('\n');
+    });
+    return file.toString();
   }
 
   /** The workflow's name, as act prefixes job names with it. */

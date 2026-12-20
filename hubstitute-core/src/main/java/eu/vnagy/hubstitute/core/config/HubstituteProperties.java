@@ -14,12 +14,21 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     under {@code repositories/} (DESIGN.md §6). Relative paths are resolved against the working
  *     directory.
  * @param auth identity settings (DESIGN.md §5)
+ * @param actions GitHub Actions settings (DESIGN.md §8)
  */
 @ConfigurationProperties("hubstitute")
 public record HubstituteProperties(
     @DefaultValue("http://localhost:8080") URI externalUrl,
     @DefaultValue("data") Path dataDir,
-    @DefaultValue Auth auth) {
+    @DefaultValue Auth auth,
+    @DefaultValue Actions actions) {
+
+  /**
+   * @param secretKey the key Actions secrets are encrypted with in the database: 32 bytes, Base64.
+   *     Optional: by default, a key is generated into {@code secret.key} in the data directory the
+   *     first time one is needed.
+   */
+  public record Actions(String secretKey) {}
 
   /**
    * @param issuerUri the OIDC issuer. Mandatory: it's the only way the first user gets in. Tokens

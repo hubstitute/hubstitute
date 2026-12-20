@@ -217,7 +217,7 @@ and JDBC calls underneath, and virtual threads make that cheap.
 | Compare | `GET /repos/{owner}/{repo}/compare/{basehead}` |
 | Issues | create, get, list, update (including close). Comments: create, list (per issue and repository-wide), get, update, delete |
 | Pull requests | create, get, list, update, merge (merge, squash, rebase), `GET …/merge` |
-| Actions | workflows: list, get (by ID or file name). Dispatch. Runs: list (repo-wide and per workflow, with filters), get, cancel. Jobs, logs. |
+| Actions | workflows: list, get (by ID or file name). Dispatch. Runs: list (repo-wide and per workflow, with filters), get, cancel. Jobs, logs. Secrets and variables of repositories and organisations (with their public keys and selected repositories). |
 
 More endpoints are added as consumers need them. Each new endpoint means adding its
 `operationId` to the generation list, implementing it, and testing it.
@@ -344,6 +344,8 @@ token like the others, with two differences:
 - It's scoped to the run's repository: push (write) access there, whatever the actor's own
   rights, and read access to public repositories. Nothing else, and never site-admin rights.
 - As on GitHub, the events it causes trigger no workflows (§8).
+- It doesn't get the actor's rights in organisations either: it isn't an organisation owner, so
+  it can't manage organisation secrets or variables (§8).
 
 ### Authorisation (v1)
 
@@ -649,6 +651,35 @@ later extension. The SPI is designed so it can be added without changing executo
   is `202`. Once cancellation is requested, the run ends `cancelled`, and jobs or steps that fail
   meanwhile count as `cancelled` (stopping them is what made them fail).
 
+### Secrets and variables
+
+- Repository and organisation secrets and variables, with GitHub's endpoints (environments come
+  later). A repository's are for those with admin rights to it, an organisation's for its owners
+  and site admins; anyone else gets `403` (`Must have admin rights to Repository.`, `Must be an
+  organization owner.`, ours), without credentials `401`.
+- Names follow GitHub's rules (letters, digits and `_`, not starting with a digit or `GITHUB_`),
+  are case-insensitive and kept upper case. Values are at most 48 KB.
+- **Secrets** come encrypted by the client, as on GitHub: a libsodium sealed box for the
+  repository's or organisation's public key (`…/secrets/public-key`). Each has a key pair (X25519),
+  made the first time it's asked for and kept, so clients may cache the public key. hubstitute
+  opens sealed boxes with Bouncy Castle's primitives (X25519, HSalsa20, XSalsa20-Poly1305, BLAKE2b
+  nonces); tests seal with libsodium itself. A value that doesn't open, or a wrong `key_id`, is a
+  `422` (`Bad request - could not decrypt the secret.`, ours). Creating answers `201`, updating
+  `204`. No API returns a secret's value.
+- At rest, secret values and private keys are encrypted with AES-256-GCM, with the key in
+  `hubstitute.actions.secret-key` (32 bytes, Base64), or, without it, a key generated into
+  `secret.key` in the data directory. Losing the key loses the secrets.
+- **Variables** are plain text: create (`409 Already exists - Variable already exists` for a taken
+  name), get, list, update (including a rename), delete.
+- **Organisation** secrets and variables have a `visibility`: `all` repositories, `private` ones,
+  or `selected` ones (`selected_repository_ids`, and the `…/repositories` endpoints, which answer
+  `409` without a body for other visibilities). Selected repositories must be the
+  organisation's. `…/organization-secrets` and `…/organization-variables` list what a repository
+  gets.
+- **In a run**, the executor gets the repository's secrets and variables and those of its
+  organisation that reach it; the repository's win where names clash. They're handed over when the
+  run starts, with its `GITHUB_TOKEN`.
+
 ### hubstitute-executor-mock
 
 The test controls outcomes over the admin API (§9). It installs **rules**, matched on
@@ -676,7 +707,9 @@ GitHub-like execution:
 - For each run, the executor clones the repository from hubstitute at the run's commit, on a
   branch named as the run's, and starts act there. act copies that clone into the job for
   `actions/checkout`, so the workflow sees exactly the run's commit.
-- hubstitute writes the event payload and passes `GITHUB_TOKEN` (as a secret, in a file),
+- hubstitute writes the event payload and passes the run's secrets and `GITHUB_TOKEN`
+  (`--secret-file`) and variables (`--var-file`), in files, never on the command line; act masks
+  secrets in the log. It also passes
   `GITHUB_SERVER_URL`, `GITHUB_API_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` and
   `GITHUB_RUN_NUMBER`, pointing at itself, so API calls go to hubstitute.
 - **`uses:` actions are resolved from hubstitute's own git server.** Every `owner/repo@ref` in
@@ -773,7 +806,7 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
   variable picks which one the entrypoint puts on the classpath, so "exactly one" (§8) still holds
   (see §14 for the open question about this).
 - **Configuration:** Spring Boot properties and environment variables: database, data directory,
-  external URL, OIDC settings, executor settings.
+  external URL, OIDC settings, the Actions secret key, executor settings.
 - **Quickstart:** a compose file with hubstitute, PostgreSQL and mock-oauth2-server.
 - **Kubernetes:** example manifests or a Helm chart for kind and k3d. hubstitute needs a PVC for
   repositories and a PostgreSQL database. For executor-act, it also needs access to a container

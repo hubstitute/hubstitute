@@ -70,6 +70,10 @@ public abstract class ActTest extends ActionsTestSupport {
     registry.add("hubstitute.executor.act.platforms", () -> "ubuntu-latest=" + IMAGE);
     registry.add("hubstitute.executor.act.pull", () -> "false");
     registry.add("hubstitute.executor.act.docker-host", () -> dockerHost);
+    // The main suite has hubstitute generate its key; this one configures it.
+    registry.add(
+        "hubstitute.actions.secret-key",
+        () -> java.util.Base64.getEncoder().encodeToString(new byte[32]));
   }
 
   /** Copies one file out of a tar stream: 512-byte headers, each followed by its file. */

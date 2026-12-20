@@ -17,6 +17,9 @@ import java.util.Map;
  * @param token the run's {@code GITHUB_TOKEN}: works for the run's repository while it runs
  * @param serverUrl hubstitute's base URL: {@code GITHUB_SERVER_URL}, and where git is served
  * @param apiUrl {@code GITHUB_API_URL}
+ * @param secrets the run's secrets, by name (the repository's winning over its organisation's),
+ *     besides {@code GITHUB_TOKEN}; for the run only, never to be logged
+ * @param variables the run's variables, by name, likewise
  */
 public record RunRequest(
     long runId,
@@ -32,4 +35,6 @@ public record RunRequest(
     String actor,
     String token,
     URI serverUrl,
-    URI apiUrl) {}
+    URI apiUrl,
+    Map<String, String> secrets,
+    Map<String, String> variables) {}

@@ -3,6 +3,8 @@ package eu.vnagy.hubstitute.core.actions;
 import eu.vnagy.hubstitute.core.actions.executor.Conclusion;
 import eu.vnagy.hubstitute.core.actions.executor.RunListener;
 import eu.vnagy.hubstitute.core.actions.executor.RunRequest;
+import eu.vnagy.hubstitute.core.actions.secrets.ActionsValue;
+import eu.vnagy.hubstitute.core.actions.secrets.SecretsAndVariables;
 import eu.vnagy.hubstitute.core.token.Tokens;
 import java.net.URI;
 import java.security.SecureRandom;
@@ -26,11 +28,13 @@ public class RunProgress {
 
   private final WorkflowRepository workflows;
   private final Tokens tokens;
+  private final SecretsAndVariables settings;
   private final SecureRandom random = new SecureRandom();
 
-  public RunProgress(WorkflowRepository workflows, Tokens tokens) {
+  public RunProgress(WorkflowRepository workflows, Tokens tokens, SecretsAndVariables settings) {
     this.workflows = workflows;
     this.tokens = tokens;
+    this.settings = settings;
   }
 
   /**
@@ -91,7 +95,14 @@ public class RunProgress {
         tokens.createWorkflowToken(run.getActor(), run.getRepository().getId());
     run.setTokenId(token.token().getId());
     workflows.save(run);
-    return WorkflowRuns.request(run, workflow, ref, token.secret(), server);
+    return WorkflowRuns.request(
+        run,
+        workflow,
+        ref,
+        token.secret(),
+        server,
+        settings.forRun(run.getRepository(), ActionsValue.Kind.SECRET),
+        settings.forRun(run.getRepository(), ActionsValue.Kind.VARIABLE));
   }
 
   @Transactional

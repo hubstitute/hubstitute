@@ -574,7 +574,13 @@ public class WorkflowRuns {
 
   /** Mints the token and builds the request; in {@link RunProgress}, which has the transaction. */
   static RunRequest request(
-      WorkflowRun run, String workflow, String ref, String token, java.net.URI server) {
+      WorkflowRun run,
+      String workflow,
+      String ref,
+      String token,
+      java.net.URI server,
+      Map<String, String> secrets,
+      Map<String, String> variables) {
     String base = server.toString().replaceAll("/+$", "");
     return new RunRequest(
         run.getId(),
@@ -590,6 +596,8 @@ public class WorkflowRuns {
         run.getActor().getLogin(),
         token,
         java.net.URI.create(base),
-        java.net.URI.create(base));
+        java.net.URI.create(base),
+        secrets,
+        variables);
   }
 }
