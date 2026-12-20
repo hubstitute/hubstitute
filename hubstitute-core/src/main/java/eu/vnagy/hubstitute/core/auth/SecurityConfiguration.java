@@ -2,6 +2,7 @@ package eu.vnagy.hubstitute.core.auth;
 
 import eu.vnagy.hubstitute.core.account.AccountProvisioning;
 import eu.vnagy.hubstitute.core.api.GitHubErrors;
+import eu.vnagy.hubstitute.core.app.AppJwtAuthentication;
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
 import eu.vnagy.hubstitute.core.token.Tokens;
 import org.springframework.context.annotation.Bean;
@@ -39,6 +40,7 @@ public class SecurityConfiguration {
       HubstituteProperties properties,
       AccountProvisioning provisioning,
       Tokens tokens,
+      AppJwtAuthentication appJwts,
       GitHubErrors errors) {
     GitHubAuthenticationErrors authenticationErrors = new GitHubAuthenticationErrors(errors);
     JwtAuthenticationProvider jwtAuthentication = new JwtAuthenticationProvider(jwtDecoder);
@@ -48,9 +50,13 @@ public class SecurityConfiguration {
     AuthenticationManager authenticationManager =
         authentication -> {
           BearerTokenAuthenticationToken bearer = (BearerTokenAuthenticationToken) authentication;
-          return Tokens.looksLikeToken(bearer.getToken())
-              ? tokenAuthentication.authenticate(bearer)
-              : jwtAuthentication.authenticate(bearer);
+          if (Tokens.looksLikeToken(bearer.getToken())) {
+            return tokenAuthentication.authenticate(bearer);
+          }
+          // A GitHub App's JWT, or else one from the identity provider.
+          return appJwts
+              .authenticate(bearer.getToken())
+              .orElseGet(() -> jwtAuthentication.authenticate(bearer));
         };
     return http.csrf(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)

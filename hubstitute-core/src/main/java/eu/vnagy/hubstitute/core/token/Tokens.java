@@ -97,6 +97,30 @@ public class Tokens {
     return new CreatedToken(token, secret);
   }
 
+  /**
+   * A GitHub App installation's token: its bot's, for these repositories, for an hour. It looks
+   * like GitHub's ({@code ghs_}).
+   */
+  @Transactional
+  public CreatedToken createInstallationToken(
+      Account bot,
+      long installationId,
+      java.util.Collection<Long> repositoryIds,
+      String permission,
+      java.time.Instant expiresAt) {
+    String secret = WORKFLOW_PREFIX + randomString();
+    AccessToken token =
+        new AccessToken(
+            bot,
+            TokenKind.INSTALLATION,
+            hash(secret),
+            secret.substring(secret.length() - 8),
+            List.of());
+    token.setInstallation(installationId, repositoryIds, permission, expiresAt);
+    tokens.save(token);
+    return new CreatedToken(token, secret);
+  }
+
   /** Revokes a token, if it still exists. */
   @Transactional
   public void delete(long id) {
@@ -105,7 +129,11 @@ public class Tokens {
 
   @Transactional(readOnly = true)
   public Optional<AccessToken> find(String secret) {
-    return tokens.findByHash(hash(secret));
+    // An expired token is unknown, as on GitHub.
+    return tokens
+        .findByHash(hash(secret))
+        .filter(token ->
+            token.getExpiresAt() == null || token.getExpiresAt().isAfter(java.time.Instant.now()));
   }
 
   @Transactional

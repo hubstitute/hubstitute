@@ -23,7 +23,12 @@ public class ApiUrls {
 
   /** An API URL. {@code path} starts with a slash and may hold RFC 6570 templates. */
   public String api(String path) {
-    return base + path;
+    return base + brackets(path);
+  }
+
+  /** Bots' logins ({@code slug[bot]}) in URLs: as on GitHub, {@code slug%5Bbot%5D}. */
+  private static String brackets(String path) {
+    return path.replace("[", "%5B").replace("]", "%5D");
   }
 
   public URI apiUri(String path) {
@@ -45,6 +50,6 @@ public class ApiUrls {
 
   /** A web (HTML) URL. */
   public URI htmlUri(String path) {
-    return URI.create(base + path);
+    return URI.create(base + brackets(path));
   }
 }

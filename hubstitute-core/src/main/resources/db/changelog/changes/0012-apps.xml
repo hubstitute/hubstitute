@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- GitHub Apps, their installations and installation tokens (DESIGN.md §5). -->
+  <changeSet id="0012-apps" author="vilmos.nagy">
+    <createTable tableName="github_app">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_github_app" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="slug" type="varchar(34)">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_github_app_slug"/>
+      </column>
+      <column name="name" type="varchar(255)">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_github_app_name"/>
+      </column>
+      <column name="client_id" type="varchar(20)">
+        <constraints nullable="false" unique="true"
+            uniqueConstraintName="uq_github_app_client_id"/>
+      </column>
+      <column name="description" type="varchar(1024)"/>
+      <column name="owner_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_github_app_owner_id"
+            references="account(id)" deleteCascade="true"/>
+      </column>
+      <column name="bot_id" type="bigint">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_github_app_bot_id"
+            foreignKeyName="fk_github_app_bot_id" references="account(id)"/>
+      </column>
+      <column name="public_key" type="varchar(2048)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="permissions" type="varchar(4000)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <createIndex tableName="github_app" indexName="ix_github_app_owner_id">
+      <column name="owner_id"/>
+    </createIndex>
+
+    <createTable tableName="app_installation">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" primaryKeyName="pk_app_installation" nullable="false"/>
+      </column>
+      <column name="version" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="app_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_app_installation_app_id"
+            references="github_app(id)" deleteCascade="true"/>
+      </column>
+      <column name="account_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_app_installation_account_id"
+            references="account(id)" deleteCascade="true"/>
+      </column>
+      <column name="all_repositories" type="boolean">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamp with time zone">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint tableName="app_installation" columnNames="app_id, account_id"
+        constraintName="uq_app_installation_app_id_account_id"/>
+    <createIndex tableName="app_installation" indexName="ix_app_installation_account_id">
+      <column name="account_id"/>
+    </createIndex>
+
+    <createTable tableName="app_installation_repository">
+      <column name="installation_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_app_installation_repository_inst"
+            references="app_installation(id)" deleteCascade="true"/>
+      </column>
+      <column name="repository_id" type="bigint">
+        <constraints nullable="false" foreignKeyName="fk_app_installation_repository_repo"
+            references="repository(id)" deleteCascade="true"/>
+      </column>
+    </createTable>
+    <addPrimaryKey tableName="app_installation_repository"
+        columnNames="installation_id, repository_id" constraintName="pk_app_installation_repository"/>
+    <createIndex tableName="app_installation_repository"
+        indexName="ix_app_installation_repository_repository_id">
+      <column name="repository_id"/>
+    </createIndex>
+
+    <addColumn tableName="access_token">
+      <column name="installation_id" type="bigint">
+        <constraints foreignKeyName="fk_access_token_installation_id"
+            references="app_installation(id)" deleteCascade="true"/>
+      </column>
+      <column name="repository_ids" type="varchar(4000)"/>
+      <column name="permission" type="varchar(20)"/>
+      <column name="expires_at" type="timestamp with time zone"/>
+    </addColumn>
+    <createIndex tableName="access_token" indexName="ix_access_token_installation_id">
+      <column name="installation_id"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

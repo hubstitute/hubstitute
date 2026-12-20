@@ -235,7 +235,8 @@ public class Repos {
 
   /**
    * What the caller may do with the repository. Anonymous callers may read public ones. A
-   * workflow's {@code GITHUB_TOKEN} may push to its run's repository, and read public ones.
+   * workflow's {@code GITHUB_TOKEN} may push to its run's repository, and read public ones. An
+   * installation token has its permission on its repositories; an app's JWT reads public ones.
    */
   @Transactional(readOnly = true)
   public RepoPermission permission(Repo repo, AuthenticatedAccount caller) {
@@ -244,7 +245,11 @@ public class Repos {
       if (caller.repositoryId().equals(repo.getId())) {
         return RepoPermission.WRITE;
       }
-    } else if (caller != null) {
+    } else if (caller != null && caller.installation() != null) {
+      if (caller.installation().repositoryIds().contains(repo.getId())) {
+        return caller.installation().permission();
+      }
+    } else if (caller != null && caller.appId() == null) {
       Account owner = repo.getOwner();
       if (caller.siteAdmin() || owner.getId() == caller.id()) {
         granted = RepoPermission.ADMIN;

@@ -60,6 +60,22 @@ public class AccessToken {
   /** For a {@link TokenKind#WORKFLOW} token, the repository it works for. */
   private Long repositoryId;
 
+  /** For an {@link TokenKind#INSTALLATION} token: its installation. */
+  private Long installationId;
+
+  /**
+   * For an {@link TokenKind#INSTALLATION} token: the repositories it works for, comma-separated.
+   */
+  @Column(length = 4000)
+  private String repositoryIds;
+
+  /** For an {@link TokenKind#INSTALLATION} token: what it may do there. */
+  @Column(length = 20)
+  private String permission;
+
+  /** When it stops working; {@code null} for tokens that don't expire. */
+  private Instant expiresAt;
+
   @WhenCreated private Instant createdAt;
 
   @WhenModified private Instant updatedAt;
@@ -123,6 +139,44 @@ public class AccessToken {
 
   public void setRepositoryId(Long repositoryId) {
     this.repositoryId = repositoryId;
+  }
+
+  public TokenKind getKind() {
+    return kind;
+  }
+
+  public Long getInstallationId() {
+    return installationId;
+  }
+
+  public java.util.Set<Long> getRepositoryIds() {
+    return repositoryIds == null || repositoryIds.isEmpty()
+        ? java.util.Set.of()
+        : Arrays.stream(repositoryIds.split(","))
+            .map(Long::valueOf)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
+  public String getPermission() {
+    return permission;
+  }
+
+  public Instant getExpiresAt() {
+    return expiresAt;
+  }
+
+  void setInstallation(
+      long installationId,
+      java.util.Collection<Long> repositoryIds,
+      String permission,
+      Instant expiresAt) {
+    this.installationId = installationId;
+    this.repositoryIds =
+        repositoryIds.stream()
+            .map(String::valueOf)
+            .collect(java.util.stream.Collectors.joining(","));
+    this.permission = permission;
+    this.expiresAt = expiresAt;
   }
 
   public Instant getCreatedAt() {

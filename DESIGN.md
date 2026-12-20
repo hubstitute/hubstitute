@@ -40,7 +40,6 @@ It serves two use cases, which drive every decision below:
 
 - GraphQL API.
 - Webhook delivery.
-- GitHub App authentication (app JWTs, installation tokens).
 - SSH git transport.
 - A web UI.
 - High availability, or more than one instance on the same data.
@@ -245,6 +244,9 @@ organisations, memberships and tokens.
    - A credential with one of GitHub's token prefixes (`ghp_`, `gho_`, …, `github_pat_`) is a
      hubstitute token, anything else a JWT. Unknown tokens get `401 Bad credentials`.
    - A token acts as its user, with the admin flag the user's last JWT set.
+3. **GitHub App credentials** (see "GitHub Apps" below): an app's own JWT, and the installation
+   tokens (`ghs_`) it mints. A JWT whose issuer is a registered app's ID or client ID is checked
+   against that app's key; any other JWT goes to the OIDC provider.
 
 A request with neither is anonymous. Anonymous requests can only read public resources, as on
 GitHub. As observed on GitHub, an `Authorization` header with any other scheme is ignored, so
@@ -341,13 +343,44 @@ Each workflow run gets its own `GITHUB_TOKEN`, minted when the run is handed to 
 revoked when it completes. It looks like GitHub's installation tokens (`ghs_`) and is a hubstitute
 token like the others, with two differences:
 
-- It acts as the run's actor (GitHub uses the `github-actions[bot]` identity; hubstitute has no
-  bots yet), so what a workflow creates is attributed to whoever dispatched it.
+- It acts as the run's actor (GitHub uses the `github-actions[bot]` identity; hubstitute's
+  bots are only GitHub Apps'), so what a workflow creates is attributed to whoever dispatched it.
 - It's scoped to the run's repository: push (write) access there, whatever the actor's own
   rights, and read access to public repositories. Nothing else, and never site-admin rights.
 - As on GitHub, the events it causes trigger no workflows (§8).
 - It doesn't get the actor's rights in organisations either: it isn't an organisation owner, so
   it can't manage organisation secrets or variables (§8).
+
+### GitHub Apps
+
+GitHub makes apps in its web UI, so hubstitute registers them over the admin API (§9):
+`POST /_hubstitute/apps` with `name`, `owner` (a user's or organisation's login), `permissions`
+(GitHub's permission names, each `read`, `write` or `admin`) and an optional `public_key` (PEM).
+Without a public key, hubstitute makes an RSA key pair and answers the private key once, as `pem`
+(PKCS#1, as GitHub hands them out). The slug is the name in lower case, with runs of other
+characters as single hyphens (at most 34 characters, so that `slug[bot]` fits a login). The
+client ID is `Iv23` and 16 random characters. `POST /_hubstitute/apps/{slug}/installations` with
+`account` and `repository_selection` (`all`, the default, or `selected` with `repositories`)
+installs it; an app has at most one installation per account. Installations have the app's
+permissions. Webhooks, events and app manifests aren't modelled.
+
+- **App JWTs**: RS256, signed with the app's key, `iss` its ID (string or number) or its client
+  ID, `iat` at most a minute in the future, `exp` in the future and at most ten minutes (and a
+  minute's allowance) from now, as GitHub documents. A bad one is `401 Bad credentials`. An app's
+  JWT works on the `/app/...` and `.../installation` endpoints (`apps/get-authenticated`, listing
+  and finding installations, minting tokens); elsewhere it reads public resources only. Anything
+  else on those endpoints is `401 A JSON web token could not be decoded`.
+- **Installation tokens**: minted with `POST /app/installations/{id}/access_tokens`, `ghs_` like
+  GitHub's, for an hour (expired tokens are `401 Bad credentials`). They act as the app's bot, an
+  account of type `Bot` with login `slug[bot]` (`slug%5Bbot%5D` in URLs, as on GitHub), made when
+  the app is registered. `repositories`, `repository_ids` and `permissions` narrow a token; asking
+  for more than the installation has is a `422`. `DELETE /installation/token` revokes the token
+  it's called with, and `GET /installation/repositories` lists what it may access.
+- **What a token may do**: hubstitute has repository roles, not GitHub's fine-grained
+  permissions, so a token's permissions map onto one role on its repositories: `administration:
+  write` is admin, any other `write` push access, the rest read access. It reads public
+  repositories too, and has no organisation rights (it isn't an owner). Unlike the workflow
+  token, the events it causes **do** trigger workflows, as on GitHub.
 
 ### Authorisation (v1)
 
@@ -818,6 +851,7 @@ These are hubstitute-specific endpoints for things GitHub has no API for. Only a
 them. Users, organisations, repositories and tokens are **not** here: they use the GitHub-shaped
 endpoints from §5.
 
+- **GitHub Apps:** register apps and install them (§5, "GitHub Apps").
 - **Executor control:** each executor contributes its own endpoints under
   `/_hubstitute/executors/{id}/...`, e.g. executor-mock's rules and gates.
 - **Rate-limit simulation:** set `remaining` and `reset` per user or token, then observe the
@@ -1069,7 +1103,7 @@ a seeded workflow end to end.
 - Push and pull request workflow triggers. Choosing an executor per workflow. A Kubernetes-native
   act executor.
 - Reviews, commit statuses, check runs, collaborators. Release notes generation.
-- Webhooks, GitHub App authentication, GraphQL, SSH transport, a read-only web UI.
+- Webhooks, GitHub App manifests and user-to-server tokens, GraphQL, SSH transport, a read-only web UI.
 - Databases other than PostgreSQL, starting with H2, and running the suite against each.
 - Serving avatars (`/_hubstitute/avatars/...`).
 

@@ -20,5 +20,6 @@
   <include file="changes/0009-releases.xml" relativeToChangelogFile="true"/>
   <include file="changes/0010-run-display-title.xml" relativeToChangelogFile="true"/>
   <include file="changes/0011-labels.xml" relativeToChangelogFile="true"/>
+  <include file="changes/0012-apps.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

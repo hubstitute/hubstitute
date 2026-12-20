@@ -1,6 +1,12 @@
 package eu.vnagy.hubstitute.server.actions.act;
 
+import static eu.vnagy.hubstitute.server.testsupport.Api.bearer;
+import static eu.vnagy.hubstitute.server.testsupport.Api.json;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import eu.vnagy.hubstitute.server.actions.ActionsTestSupport;
+import eu.vnagy.hubstitute.server.testsupport.Api;
+import eu.vnagy.hubstitute.server.testsupport.LocalGit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -17,6 +23,17 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.zip.GZIPInputStream;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.transport.RefSpec;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.DockerClientFactory;
@@ -141,5 +158,82 @@ public abstract class ActTest extends ActionsTestSupport {
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
+  }
+
+  /**
+   * {@code actions/{name}}, with the tree of the upstream commit (fetched once, into the user's
+   * cache) as its {@code main} and the tag's major version (e.g. {@code v4}): a mirror, as a user
+   * would seed it.
+   */
+  protected void mirror(String name, String tag, String sha) throws Exception {
+    // The organisation and its repositories are the site admin's: tests share them.
+    String admin = bootstrap.login(bootstrap.admin());
+    if (api().get("/orgs/actions").status() == 404) {
+      Api.Response org =
+          api()
+              .post(
+                  "/admin/organizations",
+                  json("login", "actions", "admin", admin),
+                  bearer(bootstrap.admin()));
+      assertThat(org.status()).as(org.body()).isEqualTo(201);
+    }
+    if (api().get("/repos/actions/" + name).status() == 200) {
+      return;
+    }
+    Api.Response created =
+        api().post("/orgs/actions/repos", json("name", name), bearer(bootstrap.admin()));
+    assertThat(created.status()).as(created.body()).isEqualTo(201);
+    Path directory =
+        Path.of(
+            System.getProperty("user.home"), ".cache", "hubstitute", "actions", name + "-" + sha);
+    try (Git git = upstream(directory, name, tag, sha)) {
+      Repository repository = git.getRepository();
+      ObjectId mirrored;
+      try (RevWalk walk = new RevWalk(repository);
+          ObjectInserter inserter = repository.newObjectInserter()) {
+        RevCommit upstream = walk.parseCommit(ObjectId.fromString(sha));
+        CommitBuilder commit = new CommitBuilder();
+        commit.setTreeId(upstream.getTree());
+        PersonIdent ident = new PersonIdent("Mirror", "mirror@example.com");
+        commit.setAuthor(ident);
+        commit.setCommitter(ident);
+        commit.setMessage("Mirror of actions/" + name + "@" + tag + " (" + sha + ")\n");
+        mirrored = inserter.insert(commit);
+        inserter.flush();
+      }
+      git.push()
+          .setRemote(baseUrl() + "/actions/" + name + ".git")
+          .setCredentialsProvider(LocalGit.token(bootstrap.tokenFor(admin, "repo")))
+          .setRefSpecs(
+              new RefSpec(mirrored.name() + ":refs/heads/main"),
+              new RefSpec(mirrored.name() + ":refs/tags/" + tag.substring(0, tag.indexOf('.'))))
+          .call();
+    }
+  }
+
+  /** The upstream commit, fetched shallowly once. */
+  private static synchronized Git upstream(Path directory, String name, String tag, String sha)
+      throws IOException, GitAPIException {
+    if (Files.isDirectory(directory)) {
+      Git git = Git.open(directory.toFile());
+      if (git.getRepository().getObjectDatabase().has(ObjectId.fromString(sha))) {
+        return git;
+      }
+      git.close();
+    }
+    Files.createDirectories(directory);
+    Git git = Git.init().setBare(true).setDirectory(directory.toFile()).call();
+    git.fetch()
+        .setRemote("https://github.com/actions/" + name + ".git")
+        .setRefSpecs(new RefSpec(Constants.R_TAGS + tag + ":" + Constants.R_TAGS + tag))
+        .setDepth(1)
+        .call();
+    ObjectId fetched = git.getRepository().resolve(Constants.R_TAGS + tag + "^{commit}");
+    if (fetched == null || !fetched.name().equals(sha)) {
+      git.close();
+      throw new IllegalStateException(
+          "actions/" + name + "@" + tag + " is " + fetched + ", not the pinned " + sha);
+    }
+    return git;
   }
 }

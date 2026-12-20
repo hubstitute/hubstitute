@@ -71,7 +71,7 @@ public class Organizations {
   @Transactional(readOnly = true)
   public boolean canAdminister(Account org, AuthenticatedAccount caller) {
     return caller != null
-        && caller.repositoryId() == null
+        && caller.personal()
         && (caller.siteAdmin()
             || memberships.find(org, caller.id()).map(Membership::isOwner).orElse(false));
   }
