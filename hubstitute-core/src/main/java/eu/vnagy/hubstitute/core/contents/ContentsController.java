@@ -4,6 +4,7 @@ import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.git.RefChange;
 import eu.vnagy.hubstitute.core.gitdata.GitDataController;
 import eu.vnagy.hubstitute.core.github.model.FileCommit;
 import eu.vnagy.hubstitute.core.github.model.ReposCreateOrUpdateFileContentsRequest;
@@ -14,6 +15,8 @@ import eu.vnagy.hubstitute.core.repo.Repos;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.List;
+import org.eclipse.jgit.lib.Constants;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -113,7 +116,7 @@ public class ContentsController {
                 request.message(),
                 author,
                 committer));
-    repos.pushed(r.getId());
+    repos.pushed(r.getId(), caller, pushed(changed));
     return ResponseEntity.status(changed.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .body(representations.fileCommit(r, changed));
   }
@@ -163,8 +166,17 @@ public class ContentsController {
                 request.message(),
                 author,
                 committer));
-    repos.pushed(r.getId());
+    repos.pushed(r.getId(), caller, pushed(changed));
     return representations.fileCommit(r, changed);
+  }
+
+  /** The branch moved from the commit's parent (none, for a repository's first) to the commit. */
+  private static RefChange pushed(Contents.Changed changed) {
+    List<String> parents = changed.commit().parents();
+    return new RefChange(
+        Constants.R_HEADS + changed.branch(),
+        parents.isEmpty() ? null : parents.getFirst(),
+        changed.commit().sha());
   }
 
   /**

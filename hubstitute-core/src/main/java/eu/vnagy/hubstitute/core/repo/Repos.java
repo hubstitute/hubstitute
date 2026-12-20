@@ -6,18 +6,22 @@ import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.git.RefChange;
+import eu.vnagy.hubstitute.core.git.RefsUpdated;
 import eu.vnagy.hubstitute.core.org.MembershipRepository;
 import io.ebean.DuplicateKeyException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,16 +51,19 @@ public class Repos {
   private final AccountRepository accounts;
   private final MembershipRepository memberships;
   private final GitStorage git;
+  private final ApplicationEventPublisher events;
 
   public Repos(
       RepoRepository repos,
       AccountRepository accounts,
       MembershipRepository memberships,
-      GitStorage git) {
+      GitStorage git,
+      ApplicationEventPublisher events) {
     this.repos = repos;
     this.accounts = accounts;
     this.memberships = memberships;
     this.git = git;
+    this.events = events;
   }
 
   /** A repository as one caller sees it. */
@@ -227,10 +234,19 @@ public class Repos {
         });
   }
 
-  /** Records a push to the repository. */
+  /** Records a push to the repository, and tells what moved ({@link RefsUpdated}). */
   @Transactional
-  public void pushed(long repositoryId) {
+  public void pushed(long repositoryId, AuthenticatedAccount caller, List<RefChange> changes) {
     repos.setPushedAt(repositoryId, Instant.now());
+    if (!changes.isEmpty()) {
+      events.publishEvent(new RefsUpdated(repositoryId, caller, List.copyOf(changes)));
+    }
+  }
+
+  /** The same, for one ref. */
+  @Transactional
+  public void pushed(long repositoryId, AuthenticatedAccount caller, RefChange change) {
+    pushed(repositoryId, caller, List.of(change));
   }
 
   /**

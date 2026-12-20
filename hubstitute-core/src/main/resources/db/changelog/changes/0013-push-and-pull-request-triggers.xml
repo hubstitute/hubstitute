@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- A pull_request run's pull request (DESIGN.md §8). -->
+  <changeSet id="0013-push-and-pull-request-triggers" author="vilmos.nagy">
+    <addColumn tableName="workflow_run">
+      <column name="pull_request_id" type="bigint">
+        <constraints foreignKeyName="fk_workflow_run_pull_request_id"
+            references="pull_request(id)" deleteCascade="true"/>
+      </column>
+    </addColumn>
+    <createIndex tableName="workflow_run" indexName="ix_workflow_run_pull_request_id">
+      <column name="pull_request_id"/>
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

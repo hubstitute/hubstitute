@@ -85,7 +85,7 @@ public class RunProgress {
    * executor gets. {@code null} if the run went away, or was cancelled, meanwhile.
    */
   @Transactional
-  public RunRequest prepare(long runId, String workflow, String ref, URI server) {
+  public RunRequest prepare(long runId, String workflow, String ref, String sha, URI server) {
     Optional<WorkflowRun> found = running(runId);
     if (found.isEmpty()) {
       return null;
@@ -99,6 +99,7 @@ public class RunProgress {
         run,
         workflow,
         ref,
+        sha,
         token.secret(),
         server,
         settings.forRun(run.getRepository(), ActionsValue.Kind.SECRET),

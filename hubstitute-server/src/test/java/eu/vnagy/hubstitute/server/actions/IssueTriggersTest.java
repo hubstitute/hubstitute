@@ -28,7 +28,7 @@ class IssueTriggersTest extends ActionsTestSupport {
   void openingAnIssueRunsTheWorkflowsOfTheDefaultBranchThatTakeIt() throws Exception {
     workflow("opened.yml", "name: Opened\non:\n  issues:\n    types: [opened]\n");
     workflow("any.yml", "name: Any issue event\non: issues\n");
-    workflow("listed.yml", "name: Listed\non: [push, issues]\n");
+    workflow("listed.yml", "name: Listed\non: [pull_request, issues]\n");
     workflow("closed.yml", "name: Closed\non:\n  issues:\n    types: closed\n");
     workflow("comments.yml", "name: Comments\non: issue_comment\n");
     String head = workflow("dispatch.yml", "name: Dispatch\non: workflow_dispatch\n");

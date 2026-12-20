@@ -3,6 +3,7 @@ package eu.vnagy.hubstitute.core.gitdata;
 import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
+import eu.vnagy.hubstitute.core.git.RefChange;
 import eu.vnagy.hubstitute.core.github.model.GitCreateRefRequest;
 import eu.vnagy.hubstitute.core.github.model.GitRef;
 import eu.vnagy.hubstitute.core.github.model.GitUpdateRefRequest;
@@ -104,7 +105,7 @@ public class RefsController {
       throw ApiException.validationFailed(FieldError.missing("Reference", "sha"));
     }
     GitData.Ref created = git.createRef(r.getId(), request.ref(), request.sha());
-    repos.pushed(r.getId());
+    repos.pushed(r.getId(), caller, new RefChange(created.name(), null, created.sha()));
     return ResponseEntity.created(representations.refUrl(r, created.name()))
         .body(representations.ref(r, created));
   }
@@ -121,10 +122,11 @@ public class RefsController {
     if (request.sha() == null) {
       throw ApiException.validationFailed(FieldError.missing("Reference", "sha"));
     }
+    String before = git.ref(r.getId(), fullName(ref)).map(GitData.Ref::sha).orElse(null);
     GitData.Ref updated =
         git.updateRef(
             r.getId(), fullName(ref), request.sha(), Boolean.TRUE.equals(request.force()));
-    repos.pushed(r.getId());
+    repos.pushed(r.getId(), caller, new RefChange(updated.name(), before, updated.sha()));
     return representations.ref(r, updated);
   }
 
@@ -139,6 +141,7 @@ public class RefsController {
       @PathVariable String ref,
       @AuthenticationPrincipal AuthenticatedAccount caller) {
     Repo r = repos.requireWrite(owner, repo, caller).repo();
+    String before = git.ref(r.getId(), fullName(ref)).map(GitData.Ref::sha).orElse(null);
     try {
       git.deleteRef(r.getId(), fullName(ref));
     } catch (ApiException e) {
@@ -147,7 +150,7 @@ public class RefsController {
       }
       throw e;
     }
-    repos.pushed(r.getId());
+    repos.pushed(r.getId(), caller, new RefChange(fullName(ref), before, null));
     return ResponseEntity.noContent().build();
   }
 

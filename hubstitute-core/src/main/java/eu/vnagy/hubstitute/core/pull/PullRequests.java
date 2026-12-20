@@ -5,6 +5,8 @@ import eu.vnagy.hubstitute.core.account.AccountRepository;
 import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.git.RefChange;
+import eu.vnagy.hubstitute.core.git.RefsUpdated;
 import eu.vnagy.hubstitute.core.issue.Issue;
 import eu.vnagy.hubstitute.core.issue.IssueRepository;
 import eu.vnagy.hubstitute.core.issue.IssueState;
@@ -18,10 +20,15 @@ import eu.vnagy.hubstitute.core.repo.RepoRepository;
 import eu.vnagy.hubstitute.core.repo.Repos;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.PersonIdent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +56,7 @@ public class PullRequests {
   private final GitIdentities identities;
   private final GitStorage storage;
   private final PullRequestGit git;
+  private final ApplicationEventPublisher events;
 
   public PullRequests(
       Repos repos,
@@ -58,7 +66,8 @@ public class PullRequests {
       AccountRepository accounts,
       GitIdentities identities,
       GitStorage storage,
-      PullRequestGit git) {
+      PullRequestGit git,
+      ApplicationEventPublisher events) {
     this.repos = repos;
     this.repoRows = repoRows;
     this.issues = issues;
@@ -67,6 +76,7 @@ public class PullRequests {
     this.identities = identities;
     this.storage = storage;
     this.git = git;
+    this.events = events;
   }
 
   /**
@@ -196,6 +206,7 @@ public class PullRequests {
     if (req.issue() != null) {
       issues.saveTouched(issue);
     }
+    publish(pr, "opened", caller, null, null, Map.of(), refresh(repo, pr, headSha, baseSha));
     return view(visible, caller, pr);
   }
 
@@ -224,10 +235,13 @@ public class PullRequests {
         && issue.getUser().getId() != caller.id()) {
       throw ApiException.forbidden("Must have push access to Repository.");
     }
-    if (req.title() != null) {
+    Map<String, String> changes = new LinkedHashMap<>();
+    if (req.title() != null && !req.title().equals(issue.getTitle())) {
+      changes.put("title", issue.getTitle());
       issue.setTitle(req.title());
     }
-    if (req.body()) {
+    if (req.body() && !java.util.Objects.equals(req.bodyValue(), issue.getBody())) {
+      changes.put("body", issue.getBody() == null ? "" : issue.getBody());
       issue.setBody(req.bodyValue());
     }
     if (req.maintainerCanModify() != null) {
@@ -241,14 +255,29 @@ public class PullRequests {
         throw PullRequestRequest.invalid("base");
       }
       requireNoOpen(repo, pr.getHeadRef(), req.base(), pr);
+      changes.put("base", pr.getBaseRef());
       pr.setBaseRef(req.base());
     }
-    if (req.state() != null && req.state() != issue.getState()) {
+    boolean stateChanged = req.state() != null && req.state() != issue.getState();
+    if (stateChanged) {
       changingState(pr, req.state());
       issue.setState(req.state(), null, account(caller), Instant.now());
     }
     pulls.save(pr);
     issues.saveTouched(issue);
+    if (!changes.isEmpty()) {
+      publish(
+          pr,
+          "edited",
+          caller,
+          null,
+          null,
+          changes,
+          changes.containsKey("base") ? refresh(pr) : mergeRef(pr));
+    }
+    if (stateChanged) {
+      stateChanged(pr, caller);
+    }
     return view(visible, caller, pr);
   }
 
@@ -308,7 +337,11 @@ public class PullRequests {
     issue.setState(IssueState.CLOSED, null, merger, now);
     pulls.save(pr);
     issues.save(issue);
-    repos.pushed(repo.getId());
+    repos.pushed(
+        repo.getId(),
+        caller,
+        new RefChange(Constants.R_HEADS + pr.getBaseRef(), baseSha.get(), sha));
+    publish(pr, "closed", caller, null, null, Map.of(), mergeRef(pr));
     if (repo.isDeleteBranchOnMerge()
         && !pr.getHeadRef().equals(storage.defaultBranch(repo.getId()))
         && !pulls.anyOpenInto(repo, pr.getHeadRef(), pr)) {
@@ -442,6 +475,107 @@ public class PullRequests {
       throw PullRequestRequest.custom(
           "A pull request already exists for " + repo.getOwner().getLogin() + ":" + head + ".");
     }
+  }
+
+  /**
+   * After a pull request was closed or reopened, through this API or the Issues API: tells, with
+   * up-to-date refs when it's open again.
+   */
+  public void stateChanged(PullRequest pr, AuthenticatedAccount caller) {
+    boolean open = pr.getIssue().getState() == IssueState.OPEN;
+    publish(
+        pr,
+        open ? "reopened" : "closed",
+        caller,
+        null,
+        null,
+        Map.of(),
+        open ? refresh(pr) : mergeRef(pr));
+  }
+
+  /**
+   * Pushes move pull requests: their refs follow their branches, and a push to the head is {@code
+   * synchronize} (DESIGN.md §8).
+   */
+  @EventListener
+  @Transactional
+  public void on(RefsUpdated event) {
+    Optional<Repo> found = repoRows.findById(event.repositoryId());
+    if (found.isEmpty()) {
+      return;
+    }
+    Repo repo = found.get();
+    for (RefChange change : event.changes()) {
+      if (!change.ref().startsWith(Constants.R_HEADS)) {
+        continue;
+      }
+      String branch = change.ref().substring(Constants.R_HEADS.length());
+      for (PullRequest pr : pulls.openWith(repo, branch)) {
+        Optional<String> head = git.branch(repo.getId(), pr.getHeadRef());
+        Optional<String> base = git.branch(repo.getId(), pr.getBaseRef());
+        if (head.isEmpty() || base.isEmpty()) {
+          continue;
+        }
+        String before = pr.getHeadSha();
+        String merge = refresh(repo, pr, head.get(), base.get());
+        if (pr.getHeadRef().equals(branch) && !head.get().equals(before)) {
+          publish(pr, "synchronize", event.caller(), before, head.get(), Map.of(), merge);
+        }
+      }
+    }
+  }
+
+  /** Brings the pull request's refs and recorded branches up to date; returns the merge commit. */
+  private String refresh(Repo repo, PullRequest pr, String headSha, String baseSha) {
+    pr.setShas(headSha, baseSha);
+    pulls.save(pr);
+    return git.updatePullRefs(repo.getId(), pr.getIssue().getNumber(), baseSha, headSha)
+        .orElse(null);
+  }
+
+  private String refresh(PullRequest pr) {
+    Repo repo = pr.getIssue().getRepository();
+    Optional<String> head = git.branch(repo.getId(), pr.getHeadRef());
+    Optional<String> base = git.branch(repo.getId(), pr.getBaseRef());
+    if (head.isEmpty() || base.isEmpty()) {
+      return mergeRef(pr);
+    }
+    return refresh(repo, pr, head.get(), base.get());
+  }
+
+  /** The last merge commit: a merged pull request's, or {@code refs/pull/N/merge}. */
+  private String mergeRef(PullRequest pr) {
+    if (pr.getMergeCommitSha() != null) {
+      return pr.getMergeCommitSha();
+    }
+    return git.ref(
+            pr.getIssue().getRepository().getId(),
+            "refs/pull/" + pr.getIssue().getNumber() + "/merge")
+        .orElse(null);
+  }
+
+  private void publish(
+      PullRequest pr,
+      String action,
+      AuthenticatedAccount caller,
+      String before,
+      String after,
+      Map<String, String> changes,
+      String mergeSha) {
+    events.publishEvent(
+        new PullRequestActivity(pr, action, caller, before, after, changes, mergeSha));
+  }
+
+  /** A pull request as events show it: as anyone with read access sees it. */
+  @Transactional(readOnly = true)
+  public View eventView(PullRequest pr) {
+    Repo repo = pr.getIssue().getRepository();
+    return view(
+        new Repos.Visible(repo, RepoPermission.READ),
+        storage.defaultBranch(repo.getId()),
+        null,
+        pr,
+        true);
   }
 
   /**

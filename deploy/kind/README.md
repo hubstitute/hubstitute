@@ -53,7 +53,8 @@ The script's seeding step is a starting point. With the admin API and GitHub's o
 can also:
 
 - push existing clones: `git push http://<user>:<token>@<host>/<owner>/<repo>.git --mirror`;
-- mirror actions from github.com into an `actions` organisation (clone, then push their tags), and
+- mirror actions from github.com into an `actions` organisation (clone, then push their tags;
+  leave out their `.github/workflows`, or pushing the mirror runs their CI), and
   create stand-in repositories for actions that would reach the outside world;
 - set secrets (encrypted with the repository's public key, as on GitHub) and variables;
 - create releases and upload their assets.

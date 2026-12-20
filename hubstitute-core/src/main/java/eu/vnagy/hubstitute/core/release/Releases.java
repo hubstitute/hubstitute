@@ -5,6 +5,7 @@ import eu.vnagy.hubstitute.core.api.ApiException;
 import eu.vnagy.hubstitute.core.api.ApiException.FieldError;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.git.RefChange;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import eu.vnagy.hubstitute.core.repo.RepoPermission;
 import eu.vnagy.hubstitute.core.repo.Repos;
@@ -108,7 +109,7 @@ public class Releases {
     release.setBody(string(body, "body"));
     release.setPrerelease(bool(body, "prerelease", false));
     release.setDraft(bool(body, "draft", false), Instant.now());
-    tag(release, tag);
+    tag(release, tag, caller);
     releases.save(release);
     return shown(release);
   }
@@ -133,7 +134,7 @@ public class Releases {
     release.setPrerelease(bool(body, "prerelease", release.isPrerelease()));
     release.setDraft(bool(body, "draft", release.isDraft()), Instant.now());
     String tag = string(body, "tag_name");
-    tag(release, tag == null ? release.getTagName() : tag);
+    tag(release, tag == null ? release.getTagName() : tag, caller);
     releases.save(release);
     return shown(release);
   }
@@ -310,7 +311,7 @@ public class Releases {
    * Gives the release its tag: a valid tag name, taken by no other release. A published release
    * whose tag doesn't exist makes it, at {@code target_commitish} (a branch or a commit SHA).
    */
-  private void tag(Release release, String tag) {
+  private void tag(Release release, String tag, AuthenticatedAccount caller) {
     Repo repo = release.getRepository();
     if (!Repository.isValidRefName(Constants.R_TAGS + tag)) {
       throw ApiException.validationFailed(FieldError.invalid(RELEASE, "tag_name"));
@@ -322,12 +323,12 @@ public class Releases {
     if (release.isDraft()) {
       return;
     }
-    boolean created =
+    String created =
         storage.with(
             repo.getId(),
             repository -> {
               if (repository.exactRef(Constants.R_TAGS + tag) != null) {
-                return false;
+                return null;
               }
               ObjectId target = target(repository, release.getTargetCommitish());
               RefUpdate update = repository.updateRef(Constants.R_TAGS + tag);
@@ -337,10 +338,10 @@ public class Releases {
               if (result != RefUpdate.Result.NEW) {
                 throw ApiException.conflict("Could not create the tag " + tag + ": " + result);
               }
-              return true;
+              return target.name();
             });
-    if (created) {
-      repos.pushed(repo.getId());
+    if (created != null) {
+      repos.pushed(repo.getId(), caller, new RefChange(Constants.R_TAGS + tag, null, created));
     }
   }
 

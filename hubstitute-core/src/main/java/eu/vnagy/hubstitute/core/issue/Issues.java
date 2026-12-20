@@ -224,11 +224,13 @@ public class Issues {
       issue.setBody(req.body().value());
     }
     IssueState wasState = issue.getState();
+    boolean pullRequestStateChanged = false;
     if (req.state() != null && req.state() != issue.getState()) {
       if (issue.getPullRequest() != null) {
         // A pull request has no state_reason.
         pullRequests.changingState(issue.getPullRequest(), req.state());
         issue.setState(req.state(), null, account(caller), Instant.now());
+        pullRequestStateChanged = true;
       } else {
         issue.setState(req.state(), stateReason(req), account(caller), Instant.now());
       }
@@ -253,6 +255,9 @@ public class Issues {
     }
     if (!changes.isEmpty()) {
       issueActivity("edited", issue, changes, caller);
+    }
+    if (pullRequestStateChanged) {
+      pullRequests.stateChanged(issue.getPullRequest(), caller);
     }
     if (issue.getState() != wasState) {
       issueActivity(

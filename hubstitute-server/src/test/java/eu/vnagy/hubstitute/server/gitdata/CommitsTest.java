@@ -91,7 +91,8 @@ class CommitsTest extends IntegrationTest {
 
     assertThat(commit.get("parents")).isEmpty();
     assertThat(commit.get("author").get("name").asString()).isEqualTo("Alice Example");
-    assertThat(commit.get("author").get("email").asString()).isEqualTo(login + "@users.noreply");
+    assertThat(commit.get("author").get("email").asString())
+        .isEqualTo(login + "@users.noreply.localhost");
     assertThat(Instant.parse(commit.get("author").get("date").asString())).isAfter(before);
     assertThat(commit.get("committer")).isEqualTo(commit.get("author"));
   }

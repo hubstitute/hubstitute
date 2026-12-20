@@ -14,13 +14,14 @@ import org.springframework.stereotype.Component;
  * email address belongs to.
  *
  * <p>Users without a name or email address commit with their login and a "noreply" address, {@code
- * {login}@users.noreply}, as GitHub does with its own noreply domain. Such commits link back to the
- * user.
+ * {login}@users.noreply.localhost}, as GitHub does with its own noreply domain. Such commits link
+ * back to the user.
  */
 @Component
 public class GitIdentities {
 
-  private static final String NOREPLY_DOMAIN = "@users.noreply";
+  /** Under RFC 2606's {@code localhost}: no real domain, and a valid email address. */
+  private static final String NOREPLY_DOMAIN = "@users.noreply.localhost";
 
   private final AccountRepository accounts;
 

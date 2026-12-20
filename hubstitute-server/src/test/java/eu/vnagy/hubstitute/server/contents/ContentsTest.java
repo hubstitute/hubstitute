@@ -263,7 +263,8 @@ class ContentsTest extends IntegrationTest {
     JsonNode commit = created.json().get("commit");
     assertThat(commit.get("message").asString()).isEqualTo("Add new.md");
     assertThat(commit.get("author").get("name").asString()).isEqualTo(login);
-    assertThat(commit.get("author").get("email").asString()).isEqualTo(login + "@users.noreply");
+    assertThat(commit.get("author").get("email").asString())
+        .isEqualTo(login + "@users.noreply.localhost");
     assertThat(commit.get("committer")).isEqualTo(commit.get("author"));
     assertThat(commit.get("url").asString()).contains("/git/commits/");
     assertThat(commit.get("tree").get("url").asString()).contains("/git/trees/");

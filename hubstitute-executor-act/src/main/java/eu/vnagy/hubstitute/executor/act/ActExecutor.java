@@ -351,15 +351,22 @@ public class ActExecutor implements Executor {
             .setCredentialsProvider(credentials)
             .setNoCheckout(true)
             .call()) {
+      // A pull request's merge commit is under refs/pull, which clones don't fetch.
+      if (!run.ref().startsWith(Constants.R_HEADS) && !run.ref().startsWith(Constants.R_TAGS)) {
+        git.fetch()
+            .setCredentialsProvider(credentials)
+            .setRefSpecs(new org.eclipse.jgit.transport.RefSpec(run.ref() + ":" + run.ref()))
+            .call();
+      }
       // The clone made the default branch: move it, or the run's branch, to the run's commit.
-      git.checkout().setName(run.headSha()).call();
+      git.checkout().setName(run.sha()).call();
       if (run.ref().startsWith(Constants.R_HEADS)) {
         String branch = run.ref().substring(Constants.R_HEADS.length());
-        git.branchCreate().setName(branch).setStartPoint(run.headSha()).setForce(true).call();
+        git.branchCreate().setName(branch).setStartPoint(run.sha()).setForce(true).call();
         git.checkout().setName(branch).call();
       }
     } catch (org.eclipse.jgit.api.errors.GitAPIException e) {
-      throw new IOException("Can't check out " + run.repository() + " at " + run.headSha(), e);
+      throw new IOException("Can't check out " + run.repository() + " at " + run.sha(), e);
     }
   }
 

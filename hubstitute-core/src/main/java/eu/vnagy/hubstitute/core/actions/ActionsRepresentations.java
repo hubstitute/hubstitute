@@ -11,7 +11,11 @@ import eu.vnagy.hubstitute.core.github.model.MinimalRepository;
 import eu.vnagy.hubstitute.core.github.model.NullableSimpleCommit;
 import eu.vnagy.hubstitute.core.github.model.NullableSimpleCommitAuthor;
 import eu.vnagy.hubstitute.core.github.model.NullableSimpleCommitCommitter;
+import eu.vnagy.hubstitute.core.github.model.PullRequestMinimal;
+import eu.vnagy.hubstitute.core.github.model.PullRequestMinimalHead;
+import eu.vnagy.hubstitute.core.github.model.PullRequestMinimalHeadRepo;
 import eu.vnagy.hubstitute.core.github.model.WorkflowDispatchResponse;
+import eu.vnagy.hubstitute.core.pull.PullRequest;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import eu.vnagy.hubstitute.core.repo.RepoRepresentations;
 import java.net.URI;
@@ -90,7 +94,7 @@ public class ActionsRepresentations {
         Math.toIntExact(run.getWorkflow().getId()),
         url,
         repoHtml(run.getRepository()) + "/actions/runs/" + run.getId(),
-        List.of(),
+        pullRequests(run),
         timestamp(run.getCreatedAt()),
         timestamp(run.getUpdatedAt()),
         actor,
@@ -109,6 +113,25 @@ public class ActionsRepresentations {
         repository,
         Math.toIntExact(run.getRepository().getId()),
         run.getDisplayTitle());
+  }
+
+  /** A {@code pull_request} run's pull request, with its branches as they were last seen. */
+  private List<PullRequestMinimal> pullRequests(WorkflowRun run) {
+    PullRequest pr = run.getPullRequest();
+    if (pr == null) {
+      return List.of();
+    }
+    Repo repo = run.getRepository();
+    PullRequestMinimalHeadRepo repository =
+        new PullRequestMinimalHeadRepo(
+            repo.getId(), urls.api("/repos/" + repo.getFullName()), repo.getName());
+    return List.of(
+        new PullRequestMinimal(
+            pr.getId(),
+            pr.getIssue().getNumber(),
+            urls.api("/repos/" + repo.getFullName() + "/pulls/" + pr.getIssue().getNumber()),
+            new PullRequestMinimalHead(pr.getHeadRef(), pr.getHeadSha(), repository),
+            new PullRequestMinimalHead(pr.getBaseRef(), pr.getBaseSha(), repository)));
   }
 
   private static NullableSimpleCommit headCommit(WorkflowRuns.HeadCommit c) {

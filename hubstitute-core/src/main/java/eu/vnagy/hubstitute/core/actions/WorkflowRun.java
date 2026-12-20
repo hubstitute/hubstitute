@@ -1,6 +1,7 @@
 package eu.vnagy.hubstitute.core.actions;
 
 import eu.vnagy.hubstitute.core.account.Account;
+import eu.vnagy.hubstitute.core.pull.PullRequest;
 import eu.vnagy.hubstitute.core.repo.Repo;
 import io.ebean.annotation.WhenCreated;
 import io.ebean.annotation.WhenModified;
@@ -70,6 +71,11 @@ public class WorkflowRun {
   @JoinColumn(name = "actor_id")
   private Account actor;
 
+  /** For a {@code pull_request} run, its pull request. */
+  @ManyToOne
+  @JoinColumn(name = "pull_request_id")
+  private PullRequest pullRequest;
+
   /** The dispatch's inputs, as a JSON object. */
   @Column(nullable = false, length = 65536)
   private String inputs;
@@ -114,6 +120,14 @@ public class WorkflowRun {
     this.actor = actor;
     this.inputs = inputs;
     this.eventPayload = eventPayload;
+  }
+
+  public PullRequest getPullRequest() {
+    return pullRequest;
+  }
+
+  void setPullRequest(PullRequest pullRequest) {
+    this.pullRequest = pullRequest;
   }
 
   public String getDisplayTitle() {

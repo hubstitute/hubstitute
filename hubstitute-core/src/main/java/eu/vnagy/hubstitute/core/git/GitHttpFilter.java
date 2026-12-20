@@ -18,6 +18,7 @@ import org.eclipse.jgit.http.server.GitFilter;
 import org.eclipse.jgit.http.server.GitSmartHttpTools;
 import org.eclipse.jgit.http.server.resolver.AsIsFileService;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.ReceiveCommand;
@@ -138,7 +139,17 @@ public class GitHttpFilter extends OncePerRequestFilter {
    * branch, unless the default branch itself was pushed: GitHub does the same.
    */
   private void afterPush(long id, Repository repository, Collection<ReceiveCommand> commands) {
-    repos.pushed(id);
+    repos.pushed(
+        id,
+        caller(),
+        commands.stream()
+            .filter(c -> c.getResult() == ReceiveCommand.Result.OK)
+            .map(c ->
+                new RefChange(
+                    c.getRefName(),
+                    c.getOldId().equals(ObjectId.zeroId()) ? null : c.getOldId().name(),
+                    c.getNewId().equals(ObjectId.zeroId()) ? null : c.getNewId().name()))
+            .toList());
     commands.stream()
         .filter(c -> c.getResult() == ReceiveCommand.Result.OK)
         .filter(c -> c.getRefName().startsWith(Constants.R_HEADS))

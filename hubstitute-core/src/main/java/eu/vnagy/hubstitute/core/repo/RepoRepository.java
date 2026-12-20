@@ -26,6 +26,10 @@ public class RepoRepository {
         .findOneOrEmpty();
   }
 
+  public Optional<Repo> findById(long id) {
+    return database.find(Repo.class).fetch("owner").where().idEq(id).findOneOrEmpty();
+  }
+
   /** Of the given IDs, those that have a repository. */
   public Set<Long> existingIds(Set<Long> ids) {
     if (ids.isEmpty()) {

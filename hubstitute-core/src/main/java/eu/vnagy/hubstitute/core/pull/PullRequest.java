@@ -125,6 +125,10 @@ public class PullRequest {
     return mergedAt != null;
   }
 
+  public String getMergeCommitSha() {
+    return mergeCommitSha;
+  }
+
   public Instant getMergedAt() {
     return mergedAt;
   }

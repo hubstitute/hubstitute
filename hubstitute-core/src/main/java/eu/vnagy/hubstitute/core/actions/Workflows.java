@@ -80,6 +80,22 @@ public class Workflows {
     return all;
   }
 
+  /**
+   * The repository's workflow for this file, made if it had none: a file on another branch than the
+   * default one becomes a workflow when a run is triggered from it, as on GitHub.
+   */
+  @Transactional
+  public Workflow ensure(Repo repo, String path) {
+    for (Workflow workflow : workflows.workflows(repo)) {
+      if (workflow.getPath().equals(path)) {
+        return workflow;
+      }
+    }
+    Workflow workflow = new Workflow(repo, path);
+    workflows.save(workflow);
+    return workflow;
+  }
+
   /** A workflow by its ID or its file name, as the API takes either; {@code 404} otherwise. */
   @Transactional
   public Known get(Repo repo, String idOrFileName) {

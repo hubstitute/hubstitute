@@ -161,9 +161,9 @@ public abstract class ActTest extends ActionsTestSupport {
   }
 
   /**
-   * {@code actions/{name}}, with the tree of the upstream commit (fetched once, into the user's
-   * cache) as its {@code main} and the tag's major version (e.g. {@code v4}): a mirror, as a user
-   * would seed it.
+   * {@code actions/{name}}, with the tree of the upstream commit, without its {@code .github},
+   * (fetched once, into the user's cache) as its {@code main} and the tag's major version (e.g.
+   * {@code v4}): a mirror, as a user would seed it.
    */
   protected void mirror(String name, String tag, String sha) throws Exception {
     // The organisation and its repositories are the site admin's: tests share them.
@@ -192,8 +192,19 @@ public abstract class ActTest extends ActionsTestSupport {
       try (RevWalk walk = new RevWalk(repository);
           ObjectInserter inserter = repository.newObjectInserter()) {
         RevCommit upstream = walk.parseCommit(ObjectId.fromString(sha));
+        // Without the upstream's own workflows: pushing the mirror would run them.
+        org.eclipse.jgit.lib.TreeFormatter tree = new org.eclipse.jgit.lib.TreeFormatter();
+        try (org.eclipse.jgit.treewalk.TreeWalk entries =
+            new org.eclipse.jgit.treewalk.TreeWalk(repository)) {
+          entries.addTree(upstream.getTree());
+          while (entries.next()) {
+            if (!entries.getNameString().equals(".github")) {
+              tree.append(entries.getNameString(), entries.getFileMode(0), entries.getObjectId(0));
+            }
+          }
+        }
         CommitBuilder commit = new CommitBuilder();
-        commit.setTreeId(upstream.getTree());
+        commit.setTreeId(inserter.insert(tree));
         PersonIdent ident = new PersonIdent("Mirror", "mirror@example.com");
         commit.setAuthor(ident);
         commit.setCommitter(ident);

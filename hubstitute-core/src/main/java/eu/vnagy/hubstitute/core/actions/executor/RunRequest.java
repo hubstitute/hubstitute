@@ -12,7 +12,11 @@ import java.util.Map;
  * @param workflow the workflow file's content at {@code headSha}
  * @param event e.g. {@code workflow_dispatch}
  * @param eventPayload the event, as GitHub's webhook payload has it (JSON)
- * @param ref the full ref the run is for, e.g. {@code refs/heads/main}
+ * @param ref the full ref the run is for, e.g. {@code refs/heads/main}: {@code GITHUB_REF}
+ * @param headSha the run's {@code head_sha}: the commit pushed or dispatched, or a pull request's
+ *     head
+ * @param sha the commit to run, {@code GITHUB_SHA}: {@code headSha}, or a pull request's merge
+ *     commit ({@code refs/pull/N/merge}), which a clone has only if it fetches that ref
  * @param inputs a dispatch's inputs, defaults included
  * @param actor the login of who started the run
  * @param token the run's {@code GITHUB_TOKEN}: works for the run's repository while it runs
@@ -33,6 +37,7 @@ public record RunRequest(
     String eventPayload,
     String ref,
     String headSha,
+    String sha,
     Map<String, String> inputs,
     String actor,
     String token,

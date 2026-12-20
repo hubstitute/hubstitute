@@ -1,6 +1,7 @@
 package eu.vnagy.hubstitute.core.pull;
 
 import eu.vnagy.hubstitute.core.git.GitStorage;
+import eu.vnagy.hubstitute.core.repo.GitIdentities;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,6 +86,18 @@ public class PullRequestGit {
     public boolean conflict() {
       return conflict;
     }
+  }
+
+  /** Where a ref points, if it exists. */
+  public Optional<String> ref(long repositoryId, String name) {
+    return storage.with(
+        repositoryId,
+        repository -> {
+          Ref ref = repository.exactRef(name);
+          return ref == null || ref.getObjectId() == null
+              ? Optional.<String>empty()
+              : Optional.of(ref.getObjectId().name());
+        });
   }
 
   /** Where the branch points, if it exists. */
@@ -219,6 +232,85 @@ public class PullRequestGit {
 
   /** The new tip; or none, because of conflicts or because the base moved. */
   private record Outcome(String sha, boolean conflict) {}
+
+  /** Who makes pull requests' merge commits ({@code refs/pull/N/merge}). */
+  private static final String MERGER = "hubstitute";
+
+  /**
+   * Keeps a pull request's refs up to date, as GitHub does: {@code refs/pull/N/head} at the head,
+   * and {@code refs/pull/N/merge} at a commit merging the head into the base, which {@code
+   * pull_request} runs run. With conflicts, there's no merge commit, and no merge ref.
+   *
+   * @return the merge commit; empty on conflicts
+   */
+  public Optional<String> updatePullRefs(
+      long repositoryId, int number, String baseSha, String headSha) {
+    return storage.with(
+        repositoryId,
+        repository -> {
+          String prefix = "refs/pull/" + number + "/";
+          try (ObjectInserter inserter = repository.newObjectInserter();
+              RevWalk walk = new RevWalk(inserter.newReader())) {
+            RevCommit base = walk.parseCommit(ObjectId.fromString(baseSha));
+            RevCommit head = walk.parseCommit(ObjectId.fromString(headSha));
+            force(repository, prefix + "head", head);
+            ObjectId tree = mergedTree(repository, inserter, base, head);
+            if (tree == null) {
+              inserter.flush();
+              if (repository.exactRef(prefix + "merge") != null) {
+                RefUpdate update = repository.updateRef(prefix + "merge");
+                update.setForceUpdate(true);
+                update.delete();
+              }
+              return Optional.<String>empty();
+            }
+            PersonIdent merger = new PersonIdent(MERGER, GitIdentities.noreplyEmail(MERGER));
+            CommitBuilder commit = new CommitBuilder();
+            commit.setTreeId(tree);
+            commit.setParentIds(base, head);
+            commit.setAuthor(merger);
+            commit.setCommitter(merger);
+            commit.setMessage("Merge " + headSha + " into " + baseSha + "\n");
+            ObjectId merge = inserter.insert(commit);
+            inserter.flush();
+            force(repository, prefix + "merge", merge);
+            return Optional.of(merge.name());
+          }
+        });
+  }
+
+  private static void force(Repository repository, String name, ObjectId to) throws IOException {
+    RefUpdate update = repository.updateRef(name);
+    update.setNewObjectId(to);
+    update.setForceUpdate(true);
+    update.update();
+  }
+
+  /** The files a pull request changes: from the merge base to the head. */
+  public List<String> changedFiles(long repositoryId, String baseSha, String headSha) {
+    return storage.with(
+        repositoryId,
+        repository -> {
+          try (RevWalk walk = new RevWalk(repository);
+              DiffFormatter diff = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
+            RevCommit base = walk.parseCommit(ObjectId.fromString(baseSha));
+            RevCommit head = walk.parseCommit(ObjectId.fromString(headSha));
+            RevCommit mergeBase = mergeBase(walk, base, head);
+            if (mergeBase == null) {
+              return List.<String>of();
+            }
+            diff.setRepository(repository);
+            List<String> files = new ArrayList<>();
+            for (DiffEntry entry : diff.scan(mergeBase.getTree(), head.getTree())) {
+              files.add(
+                  entry.getChangeType() == DiffEntry.ChangeType.DELETE
+                      ? entry.getOldPath()
+                      : entry.getNewPath());
+            }
+            return files;
+          }
+        });
+  }
 
   /** Deletes the branch, if it still points at {@code sha}. */
   public void deleteBranch(long repositoryId, String name, String sha, PersonIdent who) {

@@ -642,8 +642,9 @@ permissions. Webhooks, events and app manifests aren't modelled.
 - **Commits.** The author is the caller unless given, the committer the author; dates default to
   now and are returned in UTC. A `signature` is stored as the commit's `gpgsig` but never
   verified: `verification.reason` is `unknown_key` for signed commits, `unsigned` otherwise. The
-  caller's identity is their name (or login) and email address, or `{login}@users.noreply`; such
-  commits link back to the user.
+  caller's identity is their name (or login) and email address, or `{login}@users.noreply.localhost`
+  (RFC 2606's `localhost`: no real domain, and an address the description's `email` format
+  accepts); such commits link back to the user.
 - **Refs** change by compare-and-swap (§6). `update-ref` only fast-forwards unless `force`
   (`422 Update is not a fast forward`). New refs follow GitHub's rule (`refs/…` with at least two
   slashes) and git's. As GitHub's documentation says, refs don't work in a repository without
@@ -680,8 +681,32 @@ The domain model and API live in `hubstitute-core`. Executors never own state.
   attempts, head SHA and branch, event and actor.
 - **Jobs and steps** live under runs. Each has its own status, conclusion and timing.
 - **Logs** are stored per job.
-- **Triggers:** `workflow_dispatch`, via the dispatch endpoint, and the `issues` and
-  `issue_comment` events. Push and pull request triggers come later.
+- **Triggers:** `workflow_dispatch`, via the dispatch endpoint, the `issues` and
+  `issue_comment` events, `push` and `pull_request` (below).
+- **`push`:** every ref change through git (receive-pack), the contents API, the refs API,
+  merges and release tags. The workflows are those of the pushed commit, not the default
+  branch's; a file the repository had no workflow for becomes one, as on GitHub. Filters as GitHub
+  documents them: `branches`/`branches-ignore`, `tags`/`tags-ignore` (with only tag filters,
+  branch pushes don't run, and the other way round) and `paths`/`paths-ignore` (not for tags).
+  Patterns are GitHub's globs (`*`, `**`, `?`, `+`, `[...]`, `!` negation, later patterns
+  winning). The changed files are those between `before` and `after`, or, for a new ref, those of
+  the commits no other branch has. The payload has `ref`, `before`, `after`, `created`,
+  `deleted`, `forced`, `compare`, `commits` (at most 20, the newest, oldest first, each with
+  `added`/`removed`/`modified`), `head_commit` and `pusher`. Deletions run nothing (the simplest
+  choice: GitHub's docs don't settle it).
+- **`pull_request`:** `opened`, `synchronize` (a push to the head), `reopened` (the default
+  types), `edited` (title, body or base) and `closed` (also merged, and through the Issues API).
+  hubstitute keeps `refs/pull/N/head` and `refs/pull/N/merge` up to date as either branch moves:
+  the latter is a commit merging the head into the base (author and committer `hubstitute`). Runs
+  run it: `GITHUB_REF` is `refs/pull/N/merge` and `GITHUB_SHA` the merge commit, while the run's
+  `head_branch` and `head_sha` are the pull request's head, and its `pull_requests` lists the
+  pull request. The workflows are the merge commit's. A pull request with conflicts has no merge
+  commit and runs nothing, as on GitHub. Filters: `branches`/`branches-ignore` on the base and
+  `paths`/`paths-ignore` on the files from the merge base to the head. The payload has `action`,
+  `number`, `pull_request`, and `before`/`after` (`synchronize`) or `changes` (`edited`).
+  `pull_request_target` isn't modelled.
+- As on GitHub, nothing a workflow's `GITHUB_TOKEN` does (issues, pushes, pull requests) triggers
+  workflows; installation tokens' events do.
 - **Cancellation** goes through the API and is forwarded to the executor.
 
 ### Executor SPI
@@ -1119,7 +1144,7 @@ a seeded workflow end to end.
   a typed client for the admin API.
 - Contract tests that run the same scenarios against real github.com and compare response
   shapes. We first need to investigate how GitHub's terms and API handle this.
-- Push and pull request workflow triggers. Choosing an executor per workflow. A Kubernetes-native
+- Choosing an executor per workflow. A Kubernetes-native
   act executor.
 - Reviews, commit statuses, check runs, collaborators. Release notes generation.
 - Webhooks, GitHub App manifests and user-to-server tokens, GraphQL, SSH transport, a read-only web UI.

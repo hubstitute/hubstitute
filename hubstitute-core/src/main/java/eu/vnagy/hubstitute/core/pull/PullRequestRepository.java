@@ -91,6 +91,22 @@ public class PullRequestRepository {
     return query.setMaxRows(1).findOneOrEmpty();
   }
 
+  /** The repository's open pull requests from or into the branch. */
+  public List<PullRequest> openWith(Repo repo, String branch) {
+    return database
+        .find(PullRequest.class)
+        .fetch("issue")
+        .where()
+        .eq("issue.repository", repo)
+        .eq("issue.state", IssueState.OPEN)
+        .or()
+        .eq("headRef", branch)
+        .eq("baseRef", branch)
+        .endOr()
+        .orderBy("id")
+        .findList();
+  }
+
   /** Whether an open pull request other than {@code except} goes into {@code base}. */
   public boolean anyOpenInto(Repo repo, String base, PullRequest except) {
     return database

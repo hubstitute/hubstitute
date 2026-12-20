@@ -61,7 +61,7 @@ class WorkflowRunsTest extends ActionsTestSupport {
   @BeforeEach
   void workflows() throws Exception {
     commit("main", ".github/workflows/deploy.yml", DEPLOY);
-    commit("main", ".github/workflows/push.yml", "on: [push]\njobs: {}\n");
+    commit("main", ".github/workflows/issues.yml", "on: [issues]\njobs: {}\n");
     head = commit("main", ".github/workflows/ci.yml", CI);
   }
 
@@ -175,7 +175,7 @@ class WorkflowRunsTest extends ActionsTestSupport {
 
     assertUnprocessable(dispatch("ci.yml", json("ref", "nope")), "No ref found for: nope");
     assertUnprocessable(
-        dispatch("push.yml", json("ref", "main")),
+        dispatch("issues.yml", json("ref", "main")),
         "Workflow does not have 'workflow_dispatch' trigger");
     assertThat(dispatch("other.yml", json("ref", "main")).status()).isEqualTo(404);
 
