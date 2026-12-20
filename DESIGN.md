@@ -907,6 +907,13 @@ GitHub-like execution:
   (`ACTIONS_RUNTIME_URL`). The proxy points the signed URLs in act's responses back at itself
   (act doesn't sign the host). TODO: remove the proxy once act accepts unpadded signatures in a
   release (nektos/act#6021; fix proposed in nektos/act#6099).
+- **`concurrency.queue`.** act 0.2.99 checks workflows against its own schema, which doesn't
+  know `concurrency.queue` yet, and runs no job of a workflow that has one. The executor takes it
+  out of the checked-out workflow before act reads it (the whole `concurrency` if `queue` is all
+  it has), at the top level and in jobs, removing only those lines of a block mapping; a flow
+  mapping is left as it is. Nothing is lost: hubstitute doesn't queue runs by concurrency group.
+  TODO: remove once act accepts it in a release (nektos/act#6095; fix proposed in
+  nektos/act#6096).
 - **The server's host name in jobs.** `@actions/artifact` (behind `upload-artifact` v4 and
   later) takes any server other than `github.com`, `*.ghe.com` and `*.localhost` for GitHub
   Enterprise Server and refuses to run. So, unless `server-url` says otherwise, jobs see

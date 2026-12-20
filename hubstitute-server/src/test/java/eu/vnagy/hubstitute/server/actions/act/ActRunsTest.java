@@ -196,6 +196,64 @@ class ActRunsTest extends ActTest {
             "6 Complete job completed success");
   }
 
+  /**
+   * GitHub's {@code concurrency.queue}, which act's workflow schema doesn't know yet: the run runs
+   * (hubstitute takes it out for act, and doesn't queue runs by concurrency group anyway).
+   */
+  @Test
+  void concurrencyQueuesDontStopARun() throws Exception {
+    commit(
+        "main",
+        ".github/workflows/queued.yml",
+        """
+        name: Queued
+        on: workflow_dispatch
+        concurrency:
+          group: whole-${{ github.ref }}
+          queue: max
+        defaults:
+          run:
+            shell: sh
+        jobs:
+          first:
+            runs-on: ubuntu-latest
+            concurrency:
+              group: first
+              queue: max
+            steps:
+              - run: echo first ran
+          only-queue:
+            runs-on: ubuntu-latest
+            concurrency:
+              queue: max
+            steps:
+              - run: echo second ran
+          flow:
+            runs-on: ubuntu-latest
+            concurrency: { group: flow }
+            steps:
+              - run: echo third ran
+          by-name:
+            runs-on: ubuntu-latest
+            concurrency: by-name
+            steps:
+              - run: echo fourth ran
+          without-queue:
+            runs-on: ubuntu-latest
+            concurrency:
+              group: without-queue
+              cancel-in-progress: false
+            steps:
+              - run: echo fifth ran
+        """);
+
+    long id = dispatched("queued.yml", "main");
+
+    assertThat(completed(id).get("conclusion").asString()).isEqualTo("success");
+    assertThat(jobs(id).valueStream().map(job -> job.get("conclusion").asString()))
+        .containsExactly("success", "success", "success", "success", "success");
+  }
+
   @Test
   void aFailingStepFailsItsJobAndTheRun() throws Exception {
     commit(

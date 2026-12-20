@@ -209,6 +209,12 @@ public class ActExecutor implements Executor {
 
     Path workspace = directory.resolve("workspace");
     checkout(run, run.serverUrl().toString().replaceAll("/+$", ""), credentials, workspace);
+    Path workflowFile = workspace.resolve(run.workflowPath());
+    String workflow = Files.readString(workflowFile);
+    String forAct = ActWorkflowCompatibility.forAct(workflow);
+    if (!forAct.equals(workflow)) {
+      Files.writeString(workflowFile, forAct);
+    }
     var actions =
         new ActionResolver(
                 run.serverUrl().toString().replaceAll("/+$", ""),
