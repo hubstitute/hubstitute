@@ -179,6 +179,31 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- The executors' jars, for the Docker image to put on the classpath (DESIGN.md §11). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-executors</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>eu.vnagy.hubstitute</groupId>
+                                    <artifactId>hubstitute-executor-act</artifactId>
+                                    <version>${project.version}</version>
+                                    <outputDirectory>${project.build.directory}/executors/act</outputDirectory>
+                                    <destFileName>hubstitute-executor-act.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- *IT tests run after packaging: they build the Docker image from the packaged jar. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -194,6 +219,7 @@
                 <configuration>
                     <systemPropertyVariables>
                         <hubstitute.server.jar>${project.build.directory}/${project.build.finalName}.jar</hubstitute.server.jar>
+                        <hubstitute.server.executors>${project.build.directory}/executors</hubstitute.server.executors>
                         <hubstitute.server.dockerfile>${project.basedir}/Dockerfile</hubstitute.server.dockerfile>
                         <hubstitute.exercised-operations>${hubstitute.exercised-operations}</hubstitute.exercised-operations>
                     </systemPropertyVariables>

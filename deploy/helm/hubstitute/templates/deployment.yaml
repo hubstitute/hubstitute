@@ -1,0 +1,194 @@
+{{- $act := eq .Values.executor "act" -}}
+{{- if not (has .Values.executor (list "none" "act")) -}}
+{{- fail "executor must be none or act" -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hubstitute.fullname" . }}
+  labels:
+    {{- include "hubstitute.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One instance on the data (DESIGN.md §1): never two at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "hubstitute.selector" (dict "Release" .Release "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hubstitute.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        fsGroup: 10001
+      {{- if $act }}
+      initContainers:
+        # A native sidecar: it starts, and is ready, before hubstitute.
+        - name: dind
+          image: {{ .Values.act.dind.image }}
+          restartPolicy: Always
+          securityContext:
+            privileged: true
+          env:
+            - name: DOCKER_TLS_CERTDIR
+              value: ""
+          # Starting with `dockerd` keeps the image's entrypoint from adding its own 0.0.0.0
+          # listener: only the pod (hubstitute's act) reaches the daemon.
+          args:
+            - dockerd
+            - --host=unix:///var/run/docker.sock
+            - --host=tcp://127.0.0.1:2375
+            - --tls=false
+            {{- range .Values.act.dind.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          startupProbe:
+            exec:
+              command: [docker, info]
+            periodSeconds: 2
+            failureThreshold: 60
+          volumeMounts:
+            - name: dind
+              mountPath: /var/lib/docker
+          {{- with .Values.act.dind.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- end }}
+      containers:
+        - name: hubstitute
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: HUBSTITUTE_EXTERNAL_URL
+              value: {{ include "hubstitute.externalUrl" . | quote }}
+            - name: HUBSTITUTE_AUTH_ISSUER_URI
+              value: {{ .Values.auth.issuerUri | quote }}
+            {{- if .Values.auth.jwkSetUri }}
+            - name: HUBSTITUTE_AUTH_JWK_SET_URI
+              value: {{ .Values.auth.jwkSetUri | quote }}
+            {{- else if .Values.oidc.bundled }}
+            - name: HUBSTITUTE_AUTH_JWK_SET_URI
+              value: {{ printf "http://%s-oidc:8080/default/jwks" (include "hubstitute.fullname" .) | quote }}
+            {{- end }}
+            - name: HUBSTITUTE_AUTH_LOGIN_CLAIM
+              value: {{ .Values.auth.loginClaim | quote }}
+            - name: HUBSTITUTE_AUTH_ADMIN_CLAIM
+              value: {{ .Values.auth.adminClaim | quote }}
+            - name: HUBSTITUTE_AUTH_ADMIN_ROLE
+              value: {{ .Values.auth.adminRole | quote }}
+            {{- if .Values.database.bundled }}
+            - name: SPRING_DATASOURCE_URL
+              value: {{ printf "jdbc:postgresql://%s-postgres:5432/hubstitute" (include "hubstitute.fullname" .) | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: hubstitute
+            {{- else }}
+            - name: SPRING_DATASOURCE_URL
+              value: {{ required "database.external.url is required" .Values.database.external.url | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: {{ .Values.database.external.username | quote }}
+            {{- end }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  {{- if and (not .Values.database.bundled) .Values.database.external.existingSecret }}
+                  name: {{ .Values.database.external.existingSecret }}
+                  key: password
+                  {{- else }}
+                  name: {{ include "hubstitute.fullname" . }}
+                  key: database-password
+                  {{- end }}
+            {{- if or .Values.actions.secretKey .Values.actions.existingSecret }}
+            - name: HUBSTITUTE_ACTIONS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.actions.existingSecret | default (include "hubstitute.fullname" .) }}
+                  key: secret-key
+            {{- end }}
+            - name: HUBSTITUTE_EXECUTOR
+              value: {{ .Values.executor | quote }}
+            {{- if $act }}
+            - name: HUBSTITUTE_EXECUTOR_ACT_DOCKER_HOST
+              value: tcp://127.0.0.1:2375
+            - name: HUBSTITUTE_EXECUTOR_ACT_PLATFORMS
+              value: {{ include "hubstitute.platforms" . | quote }}
+            - name: HUBSTITUTE_EXECUTOR_ACT_PULL
+              value: {{ .Values.act.pull | quote }}
+            {{- range $name, $value := .Values.act.extraSettings }}
+            - name: {{ printf "HUBSTITUTE_EXECUTOR_ACT_%s" ($name | upper | replace "-" "_") }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /_hubstitute/health/liveness
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /_hubstitute/health/readiness
+              port: http
+          startupProbe:
+            httpGet:
+              path: /_hubstitute/health/liveness
+              port: http
+            periodSeconds: 2
+            failureThreshold: 90
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/hubstitute
+            {{- if and $act .Values.act.registryCredentialsSecret }}
+            # act pulls job images with the credentials in its user's Docker config.
+            - name: registry-credentials
+              mountPath: /home/hubstitute/.docker
+              readOnly: true
+            {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "hubstitute.fullname" . }}-data
+        {{- if $act }}
+        - name: dind
+          {{- if .Values.act.dind.storage.persistent }}
+          persistentVolumeClaim:
+            claimName: {{ include "hubstitute.fullname" . }}-dind
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.act.registryCredentialsSecret }}
+        - name: registry-credentials
+          secret:
+            secretName: {{ .Values.act.registryCredentialsSecret }}
+            items:
+              - key: .dockerconfigjson
+                path: config.json
+        {{- end }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,66 @@
+{{- if .Values.oidc.bundled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hubstitute.fullname" . }}-oidc
+  labels:
+    {{- include "hubstitute.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hubstitute.selector" (dict "Release" .Release "component" "oidc") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hubstitute.labels" . | nindent 8 }}
+        app.kubernetes.io/component: oidc
+    spec:
+      containers:
+        - name: oidc
+          image: {{ .Values.oidc.image }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Any client_id gets a token for a user of that name; `admin` gets the admin role.
+            - name: JSON_CONFIG
+              value: |
+                {
+                  "tokenCallbacks": [
+                    {
+                      "issuerId": "default",
+                      "requestMappings": [
+                        {
+                          "requestParam": "client_id",
+                          "match": "admin",
+                          "claims": {
+                            "sub": "admin",
+                            "preferred_username": "admin",
+                            "realm_access": { "roles": [{{ .Values.auth.adminRole | quote }}] }
+                          }
+                        },
+                        {
+                          "requestParam": "client_id",
+                          "match": ".*",
+                          "claims": { "sub": "${clientId}", "preferred_username": "${clientId}" }
+                        }
+                      ]
+                    }
+                  ]
+                }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hubstitute.fullname" . }}-oidc
+  labels:
+    {{- include "hubstitute.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "hubstitute.selector" (dict "Release" .Release "component" "oidc") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

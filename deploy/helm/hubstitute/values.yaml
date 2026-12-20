@@ -1,0 +1,96 @@
+# hubstitute's Helm chart (DESIGN.md §11). See deploy/kind/README.md for a quickstart.
+
+image:
+  # Built with `mvn package && docker build -t hubstitute hubstitute-server`.
+  repository: hubstitute
+  tag: latest
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Where clients, and workflow jobs, reach hubstitute: every URL in responses is built from it.
+# Empty: the in-cluster service, http://<release>-hubstitute.<namespace>.svc.cluster.local:8080.
+externalUrl: ""
+
+auth:
+  # The OIDC issuer: the `iss` of the tokens users bring.
+  issuerUri: http://localhost:8081/default
+  # Where hubstitute fetches the issuer's keys, when it can't reach issuerUri itself (e.g. the
+  # issuer URL is a port-forward on the user's machine). Empty: from issuerUri's discovery.
+  jwkSetUri: ""
+  loginClaim: preferred_username
+  adminClaim: realm_access.roles
+  adminRole: hubstitute-admin
+
+# A development OIDC provider (navikt/mock-oauth2-server): any client_id gets a token for a user
+# of that name; `admin` is a site admin. For local use only. With it, the default auth values
+# fit a port-forward of its service to localhost:8081.
+oidc:
+  bundled: true
+  image: ghcr.io/navikt/mock-oauth2-server:8.1.0
+
+database:
+  # A single PostgreSQL pod with its own PVC, for local use. Set false and fill `external` to
+  # use your own.
+  bundled: true
+  image: postgres:19-alpine
+  storage: 1Gi
+  external:
+    url: ""          # jdbc:postgresql://host:5432/hubstitute
+    username: hubstitute
+    # The password, or a secret holding it under the key `password`.
+    password: ""
+    existingSecret: ""
+
+# The data directory: bare repositories, release assets, run logs, Actions caches.
+persistence:
+  size: 5Gi
+  storageClass: ""
+
+actions:
+  # The key Actions secrets are encrypted with (32 bytes, Base64), or a secret holding it under
+  # `secret-key`. Empty: generated into the data directory on first use.
+  secretKey: ""
+  existingSecret: ""
+
+# The workflow executor: `none` (runs stay queued) or `act`.
+executor: act
+
+act:
+  # `runs-on` labels to job images, including your self-hosted runner labels.
+  platforms:
+    ubuntu-latest: catthehacker/ubuntu:act-latest
+  # Pull job images before each run.
+  pull: true
+  # A docker-registry secret (type kubernetes.io/dockerconfigjson) for private job images.
+  registryCredentialsSecret: ""
+  # Extra hubstitute.executor.act.* settings, e.g. server-host-alias.
+  extraSettings: {}
+  # The jobs' container runtime: Docker-in-Docker, a privileged sidecar.
+  dind:
+    image: docker:29.10.2-dind
+    # Extra dockerd flags, e.g. ["--dns=10.96.0.10", "--mtu=1400"]. Jobs get the pod's DNS
+    # servers and search domains by default, so they resolve cluster service names.
+    extraArgs: []
+    # Where pulled job images live: an emptyDir, or a PVC of this size so they survive restarts.
+    storage:
+      persistent: false
+      size: 20Gi
+    resources: {}
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  host: hubstitute.localhost
+  annotations: {}
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Extra environment variables for hubstitute (Spring Boot properties in env form).
+extraEnv: []

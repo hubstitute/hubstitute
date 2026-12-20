@@ -807,7 +807,7 @@ away).
 Really runs workflows with nektos/act (MIT), for local environments and for anyone who wants
 GitHub-like execution:
 
-- act runs as a process next to hubstitute (the Docker image will ship the binary, §11). Job
+- act runs as a process next to hubstitute (the Docker image ships the binary, §11). Job
   containers are started through the container runtime's socket; act doesn't mount the socket
   into them. A Kubernetes-native variant (e.g. a Job per run) can come later.
 - For each run, the executor clones the repository from hubstitute at the run's commit, on a
@@ -928,15 +928,24 @@ unit tests, no mocks at all.** Every regression must be caught by a test.
 
 - **Docker image** (`hubstitute-server/Dockerfile`): built from the jar that `mvn package`
   produces, split into Spring Boot's layers, on `eclipse-temurin:27-jre`, running as a non-root
-  user. Planned: one image containing both executor jars and the act binary. An environment
-  variable picks which one the entrypoint puts on the classpath, so "exactly one" (§8) still holds
-  (see §14 for the open question about this).
+  user with a writable home (JGit and act keep files there). It ships the act binary (a pinned
+  release, checked against its SHA-256, for amd64 and arm64) and the executors' jars under
+  `/app/executors/{id}`. `HUBSTITUTE_EXECUTOR` (`none`, the default, or `act`) picks which one
+  Spring Boot's `PropertiesLauncher` puts on the classpath (`LOADER_PATH`), so "exactly one" (§8)
+  still holds. executor-mock joins once it exists. `DockerImageIT` checks the default image, and
+  `DockerImageActIT` runs a workflow with act in a Docker-in-Docker container next to it, as in the
+  Kubernetes pod.
 - **Configuration:** Spring Boot properties and environment variables: database, data directory,
   external URL, OIDC settings, the Actions secret key, executor settings.
 - **Quickstart:** a compose file with hubstitute, PostgreSQL and mock-oauth2-server.
-- **Kubernetes:** example manifests or a Helm chart for kind and k3d. hubstitute needs a PVC for
-  repositories and a PostgreSQL database. For executor-act, it also needs access to a container
-  runtime.
+- **Kubernetes:** a Helm chart, `deploy/helm/hubstitute`: hubstitute with a PVC for its data
+  directory, PostgreSQL (bundled for local use, or external), optionally mock-oauth2-server as a
+  development OIDC provider, and, for executor-act, a privileged Docker-in-Docker native sidecar
+  as the jobs' container runtime. Jobs leave through the pod, with its DNS servers and search
+  domains, so they reach cluster services by name. `deploy/kind/quickstart.sh` (with
+  `deploy/kind/README.md`) brings it up on kind, seeds a repository whose workflow calls a service
+  in another namespace by its cluster DNS name, and runs it. It's run by hand, not by `mvn
+  verify`.
 
 ## 12. Implementation phases
 
@@ -1100,6 +1109,9 @@ client gets GitHub's rate-limit responses when the admin API exhausts its quota.
 **Done when:** a documented quickstart brings up hubstitute on kind with act execution, and runs
 a seeded workflow end to end.
 
+**Status:** the image's executor selection, the Helm chart and the kind quickstart are done
+(§11), ahead of phases 8 and 9. Left: executor-mock in the image, once it exists.
+
 ## 13. Later
 
 - `hubstitute-junit`: a JUnit 5 extension that starts hubstitute in-process (probably in an
@@ -1122,8 +1134,6 @@ a seeded workflow end to end.
 - **New Java releases.** When a dependency (e.g. something ASM-based) doesn't support the newest
   Java yet, do we wait to upgrade, or compile with `--release` at the previous version until it
   does?
-- **Docker image and executors.** One image with an environment variable choosing the executor
-  (proposed above), or one image tag per executor?
 - **Request journal.** In or out (§9)?
 - **GHES path prefix.** GHES serves the API under `/api/v3`, and some clients (`gh` with a
   custom host, act) assume that layout for anything that isn't `api.github.com`. Do we serve

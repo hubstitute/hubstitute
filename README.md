@@ -35,7 +35,7 @@ survives restarts. Point a GitHub client at it, and test or develop without gith
   for GitHub clients.
 - Two workflow executors: a mock executor whose outcomes tests control, and an act-based executor
   that really runs workflows.
-- A Docker image. Later, a JUnit 5 extension.
+- A Docker image and a Helm chart. Later, a JUnit 5 extension.
 
 ## Building
 
@@ -117,6 +117,17 @@ hubstitute is configured with Spring Boot properties or environment variables:
 | `hubstitute.auth.login-claim` | `preferred_username` | Claim holding the GitHub login |
 | `hubstitute.auth.admin-claim` | `realm_access.roles` | Claim (dotted path) holding roles |
 | `hubstitute.auth.admin-role` | `hubstitute-admin` | Role that makes a site admin |
+
+In the Docker image, `HUBSTITUTE_EXECUTOR=act` runs workflows with the bundled act; by default
+(`none`) runs stay queued. act starts the jobs through the container runtime at
+`hubstitute.executor.act.docker-host`.
+
+## Running on Kubernetes
+
+`deploy/helm/hubstitute` is a Helm chart: hubstitute, PostgreSQL, optionally a development OIDC
+provider, and executor-act with a Docker-in-Docker sidecar. `deploy/kind/quickstart.sh` brings it
+up on a local kind cluster and runs a workflow that calls a service in another namespace. See
+[deploy/kind/README.md](deploy/kind/README.md).
 
 ## Compatibility and clean-room policy
 

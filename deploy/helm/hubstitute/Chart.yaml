@@ -1,0 +1,9 @@
+apiVersion: v2
+name: hubstitute
+description: >-
+  A clean-room GitHub REST API emulator, for tests and local environments: hubstitute with
+  PostgreSQL, optionally a development OIDC provider, and optionally executor-act with a
+  Docker-in-Docker sidecar for workflow runs.
+type: application
+version: 0.1.0
+appVersion: "0.1.0-SNAPSHOT"

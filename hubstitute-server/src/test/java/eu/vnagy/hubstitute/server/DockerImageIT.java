@@ -4,16 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import eu.vnagy.hubstitute.server.testsupport.Api;
 import eu.vnagy.hubstitute.server.testsupport.IdentityProvider;
+import eu.vnagy.hubstitute.server.testsupport.ServerImage;
 import eu.vnagy.hubstitute.server.testsupport.TestInfrastructure;
 import eu.vnagy.hubstitute.server.testsupport.Token;
 import java.io.IOException;
-import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -29,10 +28,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 class DockerImageIT {
 
-  private static final Path JAR = Path.of(System.getProperty("hubstitute.server.jar"));
-  private static final Path DOCKERFILE =
-      Path.of(System.getProperty("hubstitute.server.dockerfile"));
-
   private static final Network NETWORK = Network.newNetwork();
 
   static {
@@ -47,10 +42,7 @@ class DockerImageIT {
 
   @Container
   private static final GenericContainer<?> HUBSTITUTE =
-      new GenericContainer<>(
-              new ImageFromDockerfile("hubstitute-server-it", true)
-                  .withFileFromPath("Dockerfile", DOCKERFILE)
-                  .withFileFromPath("target/" + JAR.getFileName(), JAR))
+      new GenericContainer<>(ServerImage.build())
           .withNetwork(NETWORK)
           .dependsOn(POSTGRES)
           .withEnv("SPRING_DATASOURCE_URL", "jdbc:postgresql://postgres:5432/test")
@@ -88,5 +80,12 @@ class DockerImageIT {
     ExecResult id = HUBSTITUTE.execInContainer("id", "-u");
 
     assertThat(id.getStdout().strip()).isEqualTo("10001");
+  }
+
+  /** Without {@code HUBSTITUTE_EXECUTOR}, there's no executor: runs stay queued. */
+  @Test
+  void byDefaultTheImageHasNoExecutor() {
+    assertThat(HUBSTITUTE.getLogs())
+        .contains("No workflow executor on the classpath: workflow runs stay queued");
   }
 }
