@@ -92,7 +92,10 @@ public abstract class ActTest extends ActionsTestSupport {
     registry.add("hubstitute.executor.act.binary", act::toString);
     registry.add("hubstitute.executor.act.platforms", () -> "ubuntu-latest=" + IMAGE);
     registry.add("hubstitute.executor.act.pull", () -> "false");
-    registry.add("hubstitute.executor.act.docker-host", () -> dockerHost);
+    // A test class can put something in front, with hubstitute.test.docker-host.
+    registry.add(
+        "hubstitute.executor.act.docker-host",
+        () -> "${hubstitute.test.docker-host:" + dockerHost + "}");
     // Actions hubstitute doesn't have come from a local stand-in for github.com: no network. A
     // test class turns it off with @TestPropertySource("hubstitute.test.fallback-action-url=").
     registry.add(
