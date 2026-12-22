@@ -57,11 +57,17 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *       environment's)
  *   <li>{@code server-url}: where jobs reach hubstitute, when that isn't its external URL
  *   <li>{@code server-host-alias}: without {@code server-url}, the host name jobs reach
- *       hubstitute's external URL by (default {@code hubstitute.localhost}; empty for its own),
- *       mapped to the external URL's host's address in the job containers' {@code /etc/hosts}.
+ *       hubstitute's external URL by (default {@code hubstitute.localhost}; empty for its own).
  *       {@code actions/upload-artifact} v4 and its kin refuse to run against hosts other than
  *       {@code github.com}, {@code *.ghe.com} and {@code *.localhost}, which they take for GitHub
- *       Enterprise Server.
+ *       Enterprise Server. git and curl resolve every {@code *.localhost} name to loopback
+ *       themselves, never reading {@code /etc/hosts}, so jobs that share the executor's network
+ *       (the host's network of a local container runtime, or of a Docker-in-Docker sidecar in the
+ *       same pod; no service containers) reach it on loopback: at the external URL's port if
+ *       hubstitute answers there, otherwise through a {@link LoopbackForwarder} to the external
+ *       URL, at the same port if it can have it, else a free one. Elsewhere the alias is mapped to
+ *       the external URL's host's address in {@code /etc/hosts}, which Node.js reads but git and
+ *       curl don't: workflows that use git over HTTP there need {@code server-url}.
  *   <li>{@code artifact-server-addr} and {@code cache-server-addr}: where act's artifact and cache
  *       servers listen, which jobs must reach (default act's: {@code 127.0.0.1} with the host's
  *       network on Linux and no service containers, the host's outbound address otherwise)
@@ -91,6 +97,7 @@ public class ActExecutor implements Executor {
   private String artifactServerAddr;
   private String cacheServerAddr;
   private Path caches;
+  private LoopbackForwarder loopback;
 
   private final Map<Long, Running> running = new ConcurrentHashMap<>();
 
@@ -151,6 +158,15 @@ public class ActExecutor implements Executor {
         stop(process);
       }
     }
+    synchronized (this) {
+      if (loopback != null) {
+        try {
+          loopback.close();
+        } catch (IOException e) {
+          LOG.debug("Couldn't close the loopback forwarder", e);
+        }
+      }
+    }
   }
 
   /** Marks the run cancelled; returns its act process, if it has one yet. */
@@ -195,11 +211,17 @@ public class ActExecutor implements Executor {
     if (serverUrl != null) {
       base = serverUrl.replaceAll("/+$", "");
       api = base;
+    } else if (!serverHostAlias.isEmpty() && jobsShareOurNetwork(run.workflow())) {
+      // git and curl take the alias for loopback, whatever /etc/hosts says: all clients go there.
+      int port = loopbackPort(run.serverUrl());
+      containerOptions.add("--add-host=" + serverHostAlias + ":127.0.0.1");
+      base = aliased(run.serverUrl(), port);
+      api = aliased(run.apiUrl(), port);
     } else if (!serverHostAlias.isEmpty()) {
       String host = run.serverUrl().getHost();
       containerOptions.add("--add-host=" + serverHostAlias + ":" + address(host));
-      base = aliased(run.serverUrl());
-      api = aliased(run.apiUrl());
+      base = aliased(run.serverUrl(), run.serverUrl().getPort());
+      api = aliased(run.apiUrl(), run.apiUrl().getPort());
     } else {
       base = run.serverUrl().toString().replaceAll("/+$", "");
       api = run.apiUrl().toString().replaceAll("/+$", "");
@@ -332,8 +354,7 @@ public class ActExecutor implements Executor {
     if (artifactServerAddr != null) {
       return artifactServerAddr;
     }
-    boolean linux = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux");
-    if (linux && (network == null || network.equals("host")) && !hasServices(workflow)) {
+    if (onTheHostNetwork(workflow)) {
       return "127.0.0.1";
     }
     try (DatagramSocket socket = new DatagramSocket()) {
@@ -387,6 +408,81 @@ public class ActExecutor implements Executor {
     return "";
   }
 
+  /**
+   * Whether the jobs run on the host's network: on Linux, with the host's network, and without
+   * service containers, which get a network of their own.
+   */
+  private boolean onTheHostNetwork(String workflow) {
+    boolean linux = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux");
+    return linux && (network == null || network.equals("host")) && !hasServices(workflow);
+  }
+
+  /**
+   * Whether the jobs share the executor's network, so that their loopback is its: they run on the
+   * host's network of a container runtime on this host (a local socket, or a loopback address, as a
+   * Docker-in-Docker sidecar in the same pod).
+   */
+  private boolean jobsShareOurNetwork(String workflow) {
+    if (!onTheHostNetwork(workflow)) {
+      return false;
+    }
+    String daemon = dockerHost != null ? dockerHost : System.getenv("DOCKER_HOST");
+    if (daemon == null || daemon.isBlank() || daemon.startsWith("unix://")) {
+      return true;
+    }
+    try {
+      String host = URI.create(daemon).getHost();
+      return host != null && InetAddress.getByName(host).isLoopbackAddress();
+    } catch (IllegalArgumentException | java.net.UnknownHostException e) {
+      return false;
+    }
+  }
+
+  /**
+   * The port jobs reach hubstitute at on loopback: the external URL's, if hubstitute already
+   * listens there (its external URL is its own port, or a service's of the same number), otherwise
+   * a {@link LoopbackForwarder}'s to the external URL, on the same port if it can have it.
+   */
+  private synchronized int loopbackPort(URI server) throws IOException {
+    if (loopback != null) {
+      return loopback.port();
+    }
+    int port = server.getPort() >= 0 ? server.getPort() : defaultPort(server);
+    if (servesHubstitute(port)) {
+      return port;
+    }
+    loopback = LoopbackForwarder.open(port, server.getHost(), port);
+    LOG.info(
+        "Jobs reach {} at 127.0.0.1:{}, forwarded to {}:{}",
+        serverHostAlias,
+        loopback.port(),
+        server.getHost(),
+        port);
+    return loopback.port();
+  }
+
+  /** Whether hubstitute answers on the loopback port. */
+  private static boolean servesHubstitute(int port) {
+    try (java.net.http.HttpClient client =
+        java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(2))
+            .build()) {
+      java.net.http.HttpResponse<Void> response =
+          client.send(
+              java.net.http.HttpRequest.newBuilder(
+                      URI.create("http://127.0.0.1:" + port + "/_hubstitute/health/liveness"))
+                  .timeout(java.time.Duration.ofSeconds(5))
+                  .build(),
+              java.net.http.HttpResponse.BodyHandlers.discarding());
+      return response.statusCode() == 200;
+    } catch (IOException e) {
+      return false;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
   /** Whether a job of the workflow has service containers. */
   private static boolean hasServices(String workflow) {
     try {
@@ -403,7 +499,6 @@ public class ActExecutor implements Executor {
     }
   }
 
-  /** The URL, with the alias for its host. */
   /** The host's address, IPv4 if it has one: {@code --add-host} takes it after a colon. */
   private static String address(String host) throws java.net.UnknownHostException {
     InetAddress[] addresses = InetAddress.getAllByName(host);
@@ -415,13 +510,18 @@ public class ActExecutor implements Executor {
     return "[" + addresses[0].getHostAddress() + "]";
   }
 
-  private String aliased(URI url) {
+  private static int defaultPort(URI url) {
+    return "https".equalsIgnoreCase(url.getScheme()) ? 443 : 80;
+  }
+
+  /** The URL, with the alias for its host, and the port (left out if it's the scheme's). */
+  private String aliased(URI url, int port) {
     try {
       return new URI(
               url.getScheme(),
               url.getUserInfo(),
               serverHostAlias,
-              url.getPort(),
+              port == defaultPort(url) ? -1 : port,
               url.getPath(),
               null,
               null)

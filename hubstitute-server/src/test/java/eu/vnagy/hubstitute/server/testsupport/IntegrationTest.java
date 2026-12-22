@@ -35,7 +35,10 @@ public abstract class IntegrationTest {
   static void hubstituteProperties(DynamicPropertyRegistry registry) {
     int port = freePort();
     registry.add("server.port", () -> port);
-    registry.add("hubstitute.external-url", () -> "http://localhost:" + port);
+    // A test class can put something in front, with hubstitute.test.external-url.
+    registry.add(
+        "hubstitute.external-url",
+        () -> "${hubstitute.test.external-url:http://localhost:" + port + "}");
     registry.add("hubstitute.auth.issuer-uri", IdentityProvider::issuerUrl);
     // Each application gets its own: its startup sweep deletes directories without a row.
     Path dataDir = temporaryDirectory();

@@ -918,8 +918,24 @@ GitHub-like execution:
   later) takes any server other than `github.com`, `*.ghe.com` and `*.localhost` for GitHub
   Enterprise Server and refuses to run. So, unless `server-url` says otherwise, jobs see
   hubstitute as `hubstitute.localhost` (`server-host-alias`; empty to keep the external URL's
-  host) in `GITHUB_SERVER_URL` and `GITHUB_API_URL`, and the job containers' `/etc/hosts` maps
-  it to the external URL's host's address.
+  host) in `GITHUB_SERVER_URL` and `GITHUB_API_URL`.
+  - git and curl (so `actions/checkout` with a `ref`, which act doesn't serve from its own copy)
+    resolve every `*.localhost` name to loopback themselves, as RFC 6761 allows, and never read
+    `/etc/hosts`. So where the jobs share the executor's network (Linux, the host's network, no
+    service containers, and a container runtime on a local socket or a loopback address, as the
+    Docker-in-Docker sidecar in the Kubernetes pod), every client reaches the alias on loopback:
+    `/etc/hosts` maps it to `127.0.0.1`, and the URL's port is the external URL's if hubstitute
+    answers there (`/_hubstitute/health/liveness`; e.g. the external URL is the pod's own port).
+    Otherwise the executor forwards TCP from loopback (`127.0.0.1`, and `::1` if it can) to the
+    external URL, at the external URL's port if it can listen there (not taken, not privileged),
+    else at a free port, which then shows in `GITHUB_SERVER_URL`. This also covers jobs in a
+    `container:`, to which act passes no `/etc/hosts` entry.
+  - Elsewhere (a `network`, service containers, a remote container runtime) the job containers'
+    `/etc/hosts` maps the alias to the external URL's host's address, which Node.js-based actions
+    read but git and curl don't. Workflows that use git or curl against hubstitute there need
+    `server-url`, with a host jobs reach (not `*.localhost`, unless hubstitute answers at that
+    port on the jobs' loopback). A rootless Docker daemon's host network isn't the host's either,
+    though its socket is local: set `server-url` there too.
 - Cancelling sends act `SIGTERM`, upon which it stops and removes its containers.
 - Runner images are pinned and configurable: `hubstitute.executor.act.platforms` maps `runs-on`
   labels to images. `binary`, `pull`, `network`, `docker-host`, `server-url` (where jobs reach

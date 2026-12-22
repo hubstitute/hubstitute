@@ -34,11 +34,13 @@ start under rootless Podman, so the k3d path is untested there.
   `restartPolicy: Always`, so Kubernetes 1.29 or later), listening on `127.0.0.1:2375` only.
   hubstitute's act points at it. Its `/var/lib/docker` is an `emptyDir`, or a PVC
   (`act.dind.storage.persistent`) so that pulled job images survive restarts.
-- **Networking from jobs:** job containers run on the sidecar's bridge network and leave through
-  the pod, so they reach what the pod reaches. They reach hubstitute at its external URL (by
-  default the in-cluster service), and act's artifact and cache servers at the pod's IP. The
-  daemon gives them the pod's DNS servers and search domains, so cluster names resolve without
-  configuration. Where that's not enough, `act.dind.extraArgs` passes `dockerd` flags such as
+- **Networking from jobs:** job containers run on the sidecar's host network, which is the pod's,
+  so they reach what the pod reaches, and their loopback is the pod's. They reach hubstitute as
+  `hubstitute.localhost` on loopback, at the external URL's port (by default the in-cluster
+  service's, 8080, where hubstitute itself listens; for another, such as an ingress's 80, the
+  executor forwards from loopback to the external URL), and act's artifact and cache servers in
+  the pod. The daemon gives them the pod's DNS servers and search domains, so cluster names
+  resolve without configuration. Where that's not enough, `act.dind.extraArgs` passes `dockerd` flags such as
   `--dns` or `--dns-search`.
 - **Job images:** `act.platforms` maps `runs-on` labels, including self-hosted ones, to images.
   `act.registryCredentialsSecret` names a `kubernetes.io/dockerconfigjson` secret for private
