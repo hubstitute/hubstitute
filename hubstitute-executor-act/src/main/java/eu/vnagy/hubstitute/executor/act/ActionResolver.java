@@ -5,10 +5,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.eclipse.jgit.api.Git;
@@ -25,10 +28,14 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
 
 /**
- * Resolves a workflow's {@code uses: owner/repo[/path]@ref} actions from hubstitute's own git
- * server (DESIGN.md §8): each is cloned, at its ref, and handed to act with {@code
- * --local-repository}. Composite actions' own {@code uses:} are resolved too. An action hubstitute
- * doesn't have is left to act, which would fetch it from github.com.
+ * Resolves a workflow's {@code uses: owner/repo[/path]@ref} actions (DESIGN.md §8): each is cloned,
+ * at its ref, from hubstitute's own git server, or, if hubstitute doesn't have the repository or
+ * the ref, from the fallback server ({@link FallbackActions}), and handed to act with {@code
+ * --local-repository}. The {@code uses:} of the actions it finds are resolved too: of remote
+ * actions, and of local ones ({@code uses: ./path}, from the run's checkout).
+ *
+ * <p>An action found nowhere is {@linkplain Resolution#missing() missing}, except {@code
+ * actions/checkout}: act checks out the run's repository itself, without it.
  */
 final class ActionResolver {
 
@@ -37,77 +44,135 @@ final class ActionResolver {
   private static final Pattern REMOTE_ACTION =
       Pattern.compile("^([A-Za-z0-9-_.]+)/([A-Za-z0-9-_.]+)((?:/[^@]+)?)@(.+)$");
 
+  /** act checks out the run's repository for this one itself. */
+  private static final String CHECKOUT = "actions/checkout";
+
+  /**
+   * @param resolved the clones, by {@code owner/repo@ref}, as act's {@code --local-repository}
+   *     takes them
+   * @param missing the actions ({@code owner/repo@ref}) found neither on hubstitute nor on the
+   *     fallback server
+   */
+  record Resolution(Map<String, Path> resolved, List<String> missing) {}
+
   private final String gitBase;
   private final CredentialsProvider credentials;
   private final Path directory;
+  private final FallbackActions fallback;
 
   /**
    * @param gitBase where repositories are cloned from: {@code <gitBase>/<owner>/<repo>.git}
    * @param directory where the clones go
+   * @param fallback where actions hubstitute doesn't have come from; null for nowhere
    */
-  ActionResolver(String gitBase, CredentialsProvider credentials, Path directory) {
+  ActionResolver(
+      String gitBase, CredentialsProvider credentials, Path directory, FallbackActions fallback) {
     this.gitBase = gitBase;
     this.credentials = credentials;
     this.directory = directory;
+    this.fallback = fallback;
   }
 
-  /** The clones, by {@code owner/repo@ref}, as act's {@code --local-repository} takes them. */
-  Map<String, Path> resolve(String workflow) {
+  /** The workflow's actions; local ones are read from {@code workspace}, the run's checkout. */
+  Resolution resolve(String workflow, Path workspace) {
     Map<String, Path> resolved = new LinkedHashMap<>();
-    Map<String, Boolean> tried = new LinkedHashMap<>();
+    List<String> missing = new ArrayList<>();
+    Set<String> tried = new HashSet<>();
     Deque<String> pending = new ArrayDeque<>(uses(workflow));
     while (!pending.isEmpty()) {
-      Matcher action = REMOTE_ACTION.matcher(pending.pop());
+      String uses = pending.pop();
+      if (!tried.add(uses)) {
+        continue;
+      }
+      if (uses.startsWith("./")) {
+        Path action = workspace.resolve(uses).normalize();
+        if (action.startsWith(workspace)) {
+          pending.addAll(uses(metadata(action)));
+        }
+        continue;
+      }
+      Matcher action = REMOTE_ACTION.matcher(uses);
       if (!action.matches()) {
         continue;
       }
       String repository = action.group(1) + "/" + action.group(2);
-      String key = repository + "@" + action.group(4);
-      if (tried.putIfAbsent(key, Boolean.TRUE) != null) {
-        continue;
+      String ref = action.group(4);
+      String key = repository + "@" + ref;
+      // Another action of the same repository and ref is in the same clone.
+      Path clone = resolved.get(key);
+      if (clone == null) {
+        clone = directory.resolve(String.valueOf(tried.size()));
+        if (!clone(gitBase + "/" + repository + ".git", credentials, ref, clone)
+            && (fallback == null || !fallback.checkout(repository, ref, clone))) {
+          if (repository.equals(CHECKOUT)) {
+            LOG.info("{} is neither on hubstitute nor on the fallback: left to act", key);
+          } else if (!missing.contains(key)) {
+            missing.add(key);
+          }
+          continue;
+        }
+        resolved.put(key, clone);
       }
-      Path clone = directory.resolve(String.valueOf(tried.size()));
-      if (!clone(repository, action.group(4), clone)) {
-        continue;
-      }
-      resolved.put(key, clone);
       String path = action.group(3).isEmpty() ? "" : action.group(3).substring(1);
       pending.addAll(uses(metadata(clone.resolve(path))));
     }
-    return resolved;
+    return new Resolution(resolved, missing);
   }
 
   /**
-   * Fetches the repository's branches and tags into a new one. Not a clone: JGit's clone needs a
-   * default branch, and an action's repository may have only tags (a mirror of its releases).
+   * Fetches the repository's branches and tags into a new one, and checks out {@code ref} (a
+   * branch, a tag or a commit) there. Not a clone: JGit's clone needs a default branch, and an
+   * action's repository may have only tags (a mirror of its releases). False if the repository
+   * can't be fetched or hasn't the ref; {@code into} is left as it is then, maybe half-made.
    */
-  private boolean clone(String repository, String ref, Path into) {
-    String url = gitBase + "/" + repository + ".git";
-    try (Git git = Git.init().setDirectory(into.toFile()).call()) {
-      git.fetch()
-          .setRemote(url)
-          .setCredentialsProvider(credentials)
-          .setRefSpecs(
-              new RefSpec("+refs/heads/*:refs/remotes/origin/*"),
-              new RefSpec("+refs/tags/*:refs/tags/*"))
-          .call();
-      Repository repo = git.getRepository();
-      ObjectId commit = null;
-      for (String candidate : List.of("refs/remotes/origin/" + ref, "refs/tags/" + ref, ref)) {
-        commit = repo.resolve(candidate + "^{commit}");
+  static boolean clone(String url, CredentialsProvider credentials, String ref, Path into) {
+    try {
+      deleteIfExists(into);
+      try (Git git = Git.init().setDirectory(into.toFile()).call()) {
+        git.fetch()
+            .setRemote(url)
+            .setCredentialsProvider(credentials)
+            .setRefSpecs(
+                new RefSpec("+refs/heads/*:refs/remotes/origin/*"),
+                new RefSpec("+refs/tags/*:refs/tags/*"))
+            .call();
+        ObjectId commit = commit(git.getRepository(), "refs/remotes/origin/", ref);
+        if (commit == null) {
+          LOG.info("{} has no {}", url, ref);
+          return false;
+        }
+        git.checkout().setName(commit.name()).call();
+        return true;
+      }
+    } catch (GitAPIException | IOException | RuntimeException e) {
+      LOG.info("Can't fetch {}: {}", url, e.getMessage());
+      return false;
+    }
+  }
+
+  /** The commit {@code ref} names: a branch (under {@code branches}), a tag, or a commit's SHA. */
+  static ObjectId commit(Repository repository, String branches, String ref) throws IOException {
+    for (String candidate : List.of(branches + ref, "refs/tags/" + ref, ref)) {
+      try {
+        ObjectId commit = repository.resolve(candidate + "^{commit}");
         if (commit != null) {
-          break;
+          return commit;
+        }
+      } catch (org.eclipse.jgit.errors.MissingObjectException
+          | org.eclipse.jgit.errors.RevisionSyntaxException e) {
+        // Not this one: a SHA whose commit isn't there, or no ref name at all.
+      }
+    }
+    return null;
+  }
+
+  private static void deleteIfExists(Path path) throws IOException {
+    if (Files.exists(path)) {
+      try (var paths = Files.walk(path)) {
+        for (Path each : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+          Files.delete(each);
         }
       }
-      if (commit == null) {
-        LOG.info("{} has no {}: left to act", repository, ref);
-        return false;
-      }
-      git.checkout().setName(commit.name()).call();
-      return true;
-    } catch (GitAPIException | IOException | RuntimeException e) {
-      LOG.info("{} isn't on hubstitute ({}): left to act", repository, e.getMessage());
-      return false;
     }
   }
 
@@ -133,7 +198,7 @@ final class ActionResolver {
     } catch (YAMLException e) {
       return List.of();
     }
-    List<String> uses = new java.util.ArrayList<>();
+    List<String> uses = new ArrayList<>();
     collect(document, uses);
     return uses;
   }

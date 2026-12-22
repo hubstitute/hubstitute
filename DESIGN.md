@@ -873,14 +873,27 @@ GitHub-like execution:
   secrets in the log. It also passes
   `GITHUB_SERVER_URL`, `GITHUB_API_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` and
   `GITHUB_RUN_NUMBER`, pointing at itself, so API calls go to hubstitute.
-- **`uses:` actions are resolved from hubstitute's own git server.** Every `owner/repo@ref` in
-  the workflow, and in the composite actions it uses, is cloned from hubstitute at that ref (with
-  the run's token, so public and the run's own repositories) and handed to act with
+- **`uses:` actions are resolved from hubstitute's own git server, then from github.com.** Every
+  `owner/repo@ref` in the workflow, and in the actions it uses (remote ones, and local ones,
+  `uses: ./path`, read from the run's checkout), is cloned from hubstitute at that ref (with the
+  run's token, so public and the run's own repositories) and handed to act with
   `--local-repository`. act's GitHub Enterprise mode was ruled out: it forces HTTPS and the
-  `/api/v3` layout. Users seed mirrors of the actions they trust, and *stand-in* repositories for
-  actions that would reach the outside world (cloud credentials, VPNs, notifications). Workflow
-  files stay unchanged. An action hubstitute doesn't have is left to act, which fetches it from
-  github.com.
+  `/api/v3` layout. Users seed *stand-in* repositories for actions that would reach the outside
+  world (cloud credentials, VPNs, notifications), and mirrors of what they want pinned. Workflow
+  files stay unchanged.
+  - If hubstitute hasn't the repository, **or hasn't the ref** (a partial mirror shouldn't break
+    workflows; GitHub Enterprise Server uses its own repository whenever it exists), the action
+    comes from the fallback server, `fallback-action-url` (default `https://github.com`), as GitHub
+    Enterprise Server gets actions from github.com through GitHub Connect. The executor fetches it
+    itself, anonymously, into a cache in the data directory (`actions/fallback`): a commit is
+    fetched only once; branches and tags are fetched again once the repository's last fetch
+    (successful or not) is older than `fallback-action-ttl` (default an hour). act is never left
+    to fetch an action: it would fetch it from `GITHUB_SERVER_URL`, hubstitute.
+  - An action found nowhere fails the run before act starts: every job fails in `Set up job`, its
+    log naming the action (`Error: Unable to resolve action owner/repo@ref: it is not on
+    hubstitute or https://github.com`), as on GitHub. act would skip it and fail later, with an
+    unrelated error. `actions/checkout` is the exception: act checks out the run's repository
+    without it. An empty `fallback-action-url` turns the fallback off (offline setups).
 - act's `--json` output is parsed into job and step transitions and logs. Steps are numbered as
   on GitHub: `Set up job` first, the workflow's steps by their place in it, then `Complete job`.
   Steps that didn't run (their `if` was false, or an earlier step failed) are `skipped`, as on
@@ -939,8 +952,9 @@ GitHub-like execution:
 - Cancelling sends act `SIGTERM`, upon which it stops and removes its containers.
 - Runner images are pinned and configurable: `hubstitute.executor.act.platforms` maps `runs-on`
   labels to images. `binary`, `pull`, `network`, `docker-host`, `server-url` (where jobs reach
-  hubstitute, if not at its external URL), `server-host-alias`, `artifact-server-addr` and
-  `cache-server-addr` are set under the same prefix.
+  hubstitute, if not at its external URL), `server-host-alias`, `artifact-server-addr`,
+  `cache-server-addr`, `fallback-action-url` and `fallback-action-ttl` are set under the same
+  prefix.
 
 ## 9. Admin API (`/_hubstitute`)
 

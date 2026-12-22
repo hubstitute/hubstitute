@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -39,11 +40,11 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  * starts the job containers through the container runtime's socket.
  *
  * <p>For a run, the executor clones the repository from hubstitute at the run's commit, resolves
- * the workflow's actions from hubstitute too ({@link ActionResolver}), and starts act on the
- * workflow with the event payload, the run's {@code GITHUB_TOKEN} (as a secret) and the {@code
- * GITHUB_*} URLs pointing at hubstitute. act's {@code --json} output is turned into transitions and
- * logs ({@link ActOutput}). act checks out the repository itself, from the clone, for {@code
- * actions/checkout}.
+ * the workflow's actions from hubstitute too, or from the fallback server for those it doesn't have
+ * ({@link ActionResolver}), and starts act on the workflow with the event payload, the run's {@code
+ * GITHUB_TOKEN} (as a secret) and the {@code GITHUB_*} URLs pointing at hubstitute. act's {@code
+ * --json} output is turned into transitions and logs ({@link ActOutput}). act checks out the
+ * repository itself, from the clone, for {@code actions/checkout}.
  *
  * <p>Configuration, under {@code hubstitute.executor.act.}:
  *
@@ -68,6 +69,10 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  *       URL, at the same port if it can have it, else a free one. Elsewhere the alias is mapped to
  *       the external URL's host's address in {@code /etc/hosts}, which Node.js reads but git and
  *       curl don't: workflows that use git over HTTP there need {@code server-url}.
+ *   <li>{@code fallback-action-url}: where actions hubstitute doesn't have come from (default
+ *       {@code https://github.com}; empty for nowhere, which fails runs that use them)
+ *   <li>{@code fallback-action-ttl}: how long fetched branches and tags of the fallback's actions
+ *       are used before they're fetched again (default {@code PT1H}); commits are kept
  *   <li>{@code artifact-server-addr} and {@code cache-server-addr}: where act's artifact and cache
  *       servers listen, which jobs must reach (default act's: {@code 127.0.0.1} with the host's
  *       network on Linux and no service containers, the host's outbound address otherwise)
@@ -97,6 +102,7 @@ public class ActExecutor implements Executor {
   private String artifactServerAddr;
   private String cacheServerAddr;
   private Path caches;
+  private FallbackActions fallback;
   private LoopbackForwarder loopback;
 
   private final Map<Long, Running> running = new ConcurrentHashMap<>();
@@ -133,6 +139,16 @@ public class ActExecutor implements Executor {
     artifactServerAddr = context.property(PREFIX + "artifact-server-addr").orElse(null);
     cacheServerAddr = context.property(PREFIX + "cache-server-addr").orElse(null);
     caches = context.dataDirectory().resolve("actions").resolve("cache");
+    String fallbackUrl =
+        context.property(PREFIX + "fallback-action-url").orElse("https://github.com").strip();
+    fallback =
+        fallbackUrl.isEmpty()
+            ? null
+            : new FallbackActions(
+                fallbackUrl,
+                context.dataDirectory().resolve("actions").resolve("fallback"),
+                java.time.Duration.parse(
+                    context.property(PREFIX + "fallback-action-ttl").orElse("PT1H")));
   }
 
   @Override
@@ -237,12 +253,17 @@ public class ActExecutor implements Executor {
     if (!forAct.equals(workflow)) {
       Files.writeString(workflowFile, forAct);
     }
-    var actions =
+    ActionResolver.Resolution actions =
         new ActionResolver(
                 run.serverUrl().toString().replaceAll("/+$", ""),
                 credentials,
-                Files.createDirectories(directory.resolve("actions")))
-            .resolve(run.workflow());
+                Files.createDirectories(directory.resolve("actions")),
+                fallback)
+            .resolve(run.workflow(), workspace);
+    if (!actions.missing().isEmpty()) {
+      unresolved(run.workflow(), actions.missing(), listener);
+      return Conclusion.FAILURE;
+    }
 
     Path event = Files.writeString(directory.resolve("event.json"), run.eventPayload());
     Map<String, String> secretValues = new java.util.LinkedHashMap<>(run.secrets());
@@ -306,8 +327,10 @@ public class ActExecutor implements Executor {
         command.addAll(List.of("--env", env));
       }
       run.inputs().forEach((name, value) -> command.addAll(List.of("--input", name + "=" + value)));
-      actions.forEach(
-          (action, clone) -> command.addAll(List.of("--local-repository", action + "=" + clone)));
+      actions
+          .resolved()
+          .forEach((action, clone) ->
+              command.addAll(List.of("--local-repository", action + "=" + clone)));
 
       ProcessBuilder builder =
           new ProcessBuilder(command)
@@ -406,6 +429,36 @@ public class ActExecutor implements Executor {
       }
     }
     return "";
+  }
+
+  /**
+   * Fails every job of the run in its set-up, as GitHub does when it can't resolve an action,
+   * naming the actions that are nowhere.
+   */
+  private void unresolved(String workflow, List<String> missing, RunListener listener) {
+    String where = fallback == null ? "on hubstitute" : "on hubstitute or " + fallback.url();
+    StringBuilder log = new StringBuilder();
+    for (String action : missing) {
+      log.append(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS))
+          .append(" Error: Unable to resolve action ")
+          .append(action)
+          .append(": it is not ")
+          .append(where)
+          .append('\n');
+    }
+    listener.runStarted();
+    Map<?, ?> jobs =
+        (Map<?, ?>)
+            ((Map<?, ?>) new Yaml(new SafeConstructor(new LoaderOptions())).load(workflow))
+                .get("jobs");
+    jobs.forEach((key, job) -> {
+      String name = String.valueOf(Objects.requireNonNullElse(((Map<?, ?>) job).get("name"), key));
+      listener.jobStarted(String.valueOf(key), name);
+      listener.stepStarted(String.valueOf(key), 1, "Set up job");
+      listener.log(String.valueOf(key), log.toString());
+      listener.stepCompleted(String.valueOf(key), 1, Conclusion.FAILURE);
+      listener.jobCompleted(String.valueOf(key), Conclusion.FAILURE);
+    });
   }
 
   /**

@@ -47,7 +47,8 @@ import org.testcontainers.utility.DockerImageName;
  * alpine-based workflows. Only this suite's Surefire execution has executor-act on the classpath.
  *
  * <p>act is a pinned release, downloaded once (checked against its SHA-256) into {@code
- * ~/.cache/hubstitute}; the job image is pulled once, so runs need no network.
+ * ~/.cache/hubstitute}; the job image is pulled once, so runs need no network. Actions hubstitute
+ * doesn't have come from a {@link FallbackGitServer}, not github.com.
  *
  * <p>Subclasses are annotated {@code @EnabledIf(ActTest.ENABLED)} (conditions aren't inherited), so
  * that running them with {@code -Dtest} skips them in the main suite.
@@ -92,6 +93,11 @@ public abstract class ActTest extends ActionsTestSupport {
     registry.add("hubstitute.executor.act.platforms", () -> "ubuntu-latest=" + IMAGE);
     registry.add("hubstitute.executor.act.pull", () -> "false");
     registry.add("hubstitute.executor.act.docker-host", () -> dockerHost);
+    // Actions hubstitute doesn't have come from a local stand-in for github.com: no network. A
+    // test class turns it off with @TestPropertySource("hubstitute.test.fallback-action-url=").
+    registry.add(
+        "hubstitute.executor.act.fallback-action-url",
+        () -> "${hubstitute.test.fallback-action-url:" + FallbackGitServer.instance().url() + "}");
     // The main suite has hubstitute generate its key; this one configures it.
     registry.add(
         "hubstitute.actions.secret-key",
