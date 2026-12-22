@@ -976,6 +976,15 @@ GitHub URL has. (`/app` would clash with GitHub's `GET /app`.) Its pages have th
   access token, so the UI can do only what the API can. Issue and pull request bodies and
   comments are Markdown, rendered as GitHub-flavoured Markdown (tables, task lists, autolinks;
   line breaks kept, as GitHub does in comments) with `react-markdown`; raw HTML is shown as text.
+  Links to hubstitute (under `hubstitute.external-url`) open the UI's page for them, by GitHub's
+  web paths (`/{owner}/{repo}`, `/issues/{n}`, `/pull/{n}`, `/actions/runs/{id}`, `/tree/…`,
+  `/blob/…`, `/orgs/{org}`, and their sub-pages) and the API's (`/repos/{owner}/{repo}/issues/{n}`,
+  …).
+  So do links to github.com, for repositories and organisations hubstitute has (the UI checks with
+  the API, and keeps the github.com link until it knows), unless `hubstitute.ui.github-com-links`
+  is `false`: tools that don't know they talk to an emulator write github.com URLs. A link keeps
+  its text, and its original URL is its title; paths without a UI page (`/commit/{sha}`, …) and
+  other hosts keep their link. The UI learns the external URL from its `config.json`.
 - **Logging in:** OIDC authorization code flow with PKCE, in the browser (oidc-client-ts), against
   `hubstitute.ui.issuer-uri` (by default the API's issuer), with the public client
   `hubstitute.ui.client-id`. The UI learns both from `/_hubstitute/ui/config.json`. The

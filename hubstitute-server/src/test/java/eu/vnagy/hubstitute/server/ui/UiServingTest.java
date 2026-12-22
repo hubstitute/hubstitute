@@ -58,5 +58,7 @@ class UiServingTest extends IntegrationTest {
     assertThat(json.get("issuer").asString()).isEqualTo(IdentityProvider.issuerUrl());
     assertThat(json.get("clientId").asString()).isEqualTo("hubstitute-ui");
     assertThat(json.get("scope").asString()).isEqualTo("openid profile email");
+    assertThat(json.get("externalUrl").asString()).isEqualTo(baseUrl());
+    assertThat(json.get("githubComLinks").asBoolean()).isTrue();
   }
 }

@@ -94,6 +94,88 @@ class IssuesUiTest extends UiTest {
     assertThat(page.locator("a[href^='javascript']").count()).isZero();
   }
 
+  /**
+   * Links to hubstitute (its external URL) and to github.com, for a repository hubstitute has, open
+   * the UI's pages; their text stays as written. Everything else keeps its link: github.com links
+   * to what hubstitute doesn't have, paths the UI has no page for, and other hosts.
+   */
+  @Test
+  void linksToHubstituteAndGithubComOpenTheUisPages() {
+    KeycloakUsers.User alice = KeycloakUsers.create("alice", false);
+    String login = alice.username();
+    String repo = "/repos/" + login + "/example-repo";
+    api().post("/user/repos", json("name", "example-repo", "auto_init", true), bearer(alice));
+    String external = UiEnvironment.uiOrigin();
+    String ui = "/_hubstitute/ui";
+    api()
+        .post(
+            repo + "/issues",
+            json(
+                "title",
+                "Links",
+                "body",
+                "| What | Where |\n|---|---|\n"
+                    + "| pull request | "
+                    + external
+                    + "/"
+                    + login
+                    + "/example-repo/pull/3 |\n"
+                    + "| run | [the run]("
+                    + external
+                    + "/"
+                    + login
+                    + "/example-repo/actions/runs/29) |\n"
+                    + "| API | [an issue]("
+                    + external
+                    + repo
+                    + "/issues/1) |\n"),
+            bearer(alice));
+    api()
+        .post(
+            repo + "/issues/1/comments",
+            json(
+                "body",
+                "Run started: https://github.com/"
+                    + login
+                    + "/example-repo/actions/runs/29/job/31\n"
+                    + "[the file](https://github.com/"
+                    + login
+                    + "/example-repo/blob/main/README.md#L2)\n"
+                    + "[elsewhere](https://github.com/octo-org/not-here/pull/1)\n"
+                    + "[a commit]("
+                    + external
+                    + "/"
+                    + login
+                    + "/example-repo/commit/abc123)\n"
+                    + "[another host](https://git.example.test/"
+                    + login
+                    + "/example-repo/pull/3)\n"
+                    + "`https://github.com/"
+                    + login
+                    + "/example-repo`"),
+            bearer(alice));
+
+    logIn(alice, repo.substring(1) + "/issues/1");
+
+    String pull = external + "/" + login + "/example-repo/pull/3";
+    expect(link(pull)).hasAttribute("href", ui + repo + "/pulls/3");
+    expect(link(pull)).hasAttribute("title", pull);
+    expect(link("the run")).hasAttribute("href", ui + repo + "/actions/runs/29");
+    expect(link("an issue")).hasAttribute("href", ui + repo + "/issues/1");
+    expect(link("https://github.com/" + login + "/example-repo/actions/runs/29/job/31"))
+        .hasAttribute("href", ui + repo + "/actions/runs/29");
+    expect(link("the file")).hasAttribute("href", ui + repo + "/code/main/README.md");
+    expect(link("elsewhere")).hasAttribute("href", "https://github.com/octo-org/not-here/pull/1");
+    expect(link("a commit"))
+        .hasAttribute("href", external + "/" + login + "/example-repo/commit/abc123");
+    expect(link("another host"))
+        .hasAttribute("href", "https://git.example.test/" + login + "/example-repo/pull/3");
+    assertThat(page.locator("code a").count()).isZero();
+
+    link("the file").click();
+    expect(page).hasURL(java.util.regex.Pattern.compile(".*" + repo + "/code/main/README.md$"));
+  }
+
   private com.microsoft.playwright.Locator issues() {
     return page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Issues"));
   }

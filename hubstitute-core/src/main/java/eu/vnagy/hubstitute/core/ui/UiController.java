@@ -13,7 +13,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
-/** What the web UI needs to know at startup: where its users log in. */
+/**
+ * What the web UI needs to know at startup: where its users log in, and which links in Markdown are
+ * to hubstitute's pages.
+ */
 @RestController
 public class UiController {
 
@@ -21,8 +24,11 @@ public class UiController {
    * @param issuer the OIDC issuer the UI logs in to
    * @param clientId the UI's public OIDC client
    * @param scope the scopes it asks for
+   * @param externalUrl hubstitute's external URL: links under it open the UI's pages
+   * @param githubComLinks whether links to github.com do too, for repositories hubstitute has
    */
-  public record UiConfig(String issuer, String clientId, String scope) {}
+  public record UiConfig(
+      String issuer, String clientId, String scope, String externalUrl, boolean githubComLinks) {}
 
   private final UiConfig config;
   private final Resource index;
@@ -31,7 +37,13 @@ public class UiController {
       HubstituteProperties properties, UiConfiguration configuration, ResourceLoader loader) {
     HubstituteProperties.Ui ui = properties.ui();
     URI issuer = ui.issuerUri() != null ? ui.issuerUri() : properties.auth().issuerUri();
-    this.config = new UiConfig(issuer.toString(), ui.clientId(), ui.scope());
+    this.config =
+        new UiConfig(
+            issuer.toString(),
+            ui.clientId(),
+            ui.scope(),
+            properties.externalUrl().toString().replaceAll("/+$", ""),
+            ui.githubComLinks());
     this.index = loader.getResource(configuration.location() + UiConfiguration.INDEX);
   }
 

@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { UserManager, WebStorageStateStore } from 'oidc-client-ts'
 import { App } from './App'
-import { loadConfig } from './config'
+import { ConfigContext, loadConfig } from './config'
 
 const root = createRoot(document.getElementById('root')!)
 const home = `${window.location.origin}${import.meta.env.BASE_URL}`
@@ -24,7 +24,9 @@ loadConfig()
     })
     root.render(
       <StrictMode>
-        <App userManager={userManager} />
+        <ConfigContext.Provider value={config}>
+          <App userManager={userManager} />
+        </ConfigContext.Provider>
       </StrictMode>,
     )
   })

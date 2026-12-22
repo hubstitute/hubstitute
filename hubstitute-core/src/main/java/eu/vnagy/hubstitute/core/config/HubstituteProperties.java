@@ -32,12 +32,15 @@ public record HubstituteProperties(
    *     whose tokens hubstitute accepts
    * @param scope the scopes the UI asks for
    * @param location where the built UI is: in the {@code hubstitute-ui} jar by default
+   * @param githubComLinks whether links to github.com in Markdown open the UI's page for the same
+   *     repository, if hubstitute has it (links to the external URL always do)
    */
   public record Ui(
       @DefaultValue("hubstitute-ui") String clientId,
       URI issuerUri,
       @DefaultValue("openid profile email") String scope,
-      @DefaultValue("classpath:/hubstitute-ui/") String location) {}
+      @DefaultValue("classpath:/hubstitute-ui/") String location,
+      @DefaultValue("true") boolean githubComLinks) {}
 
   /**
    * @param secretKey the key Actions secrets are encrypted with in the database: 32 bytes, Base64.
