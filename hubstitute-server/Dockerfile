@@ -6,7 +6,7 @@
 # stay queued) or `act`, which runs them with the bundled act binary in the container runtime at
 # HUBSTITUTE_EXECUTOR_ACT_DOCKER_HOST.
 
-FROM eclipse-temurin:27-jre AS extract
+FROM docker.io/library/eclipse-temurin:27-jre AS extract
 WORKDIR /extract
 COPY target/hubstitute-server-*.jar application.jar
 RUN java -Djarmode=tools -jar application.jar extract --layers --launcher --destination layers
@@ -27,7 +27,7 @@ RUN case "${TARGETARCH:-amd64}" in \
     && echo "${sha256}  /tmp/act.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/act.tar.gz -C /usr/local/bin act
 
-FROM eclipse-temurin:27-jre
+FROM docker.io/library/eclipse-temurin:27-jre
 # A writable home: JGit keeps its config there, and act its caches.
 RUN useradd --system --uid 10001 --create-home --home-dir /home/hubstitute \
       --shell /usr/sbin/nologin hubstitute \
