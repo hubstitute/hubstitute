@@ -67,8 +67,9 @@ Liquibase, git by JGit. Executors are found with `ServiceLoader` and never touch
 - **Rate limits:** the headers and `GET /rate_limit` with GitHub's documented limits, which never
   run out and count nothing until the admin API simulates them.
 - **URLs** are built from `hubstitute.external-url`, never the request's `Host`, in
-  `api.github.com`'s layout (no `/api/v3`). Numeric IDs come from sequences; `node_id` is base64 of
-  GitHub's legacy `04:User42` form.
+  `api.github.com`'s layout (no `/api/v3`). `html_url`s are GitHub's web paths on the same host
+  (`{external-url}/{owner}/{repo}/pull/3`), which redirect to the web UI's page (section 9).
+  Numeric IDs come from sequences; `node_id` is base64 of GitHub's legacy `04:User42` form.
 
 ## 5. Identity and access
 
@@ -250,6 +251,14 @@ the test releases it. Gates control, polling observes: tests never sleep.
   issue triggered, which GitHub's API can't answer. Signed log and asset URLs allow any origin, so
   the UI may run on another origin than the external URL. Hashed assets are cached forever,
   `index.html` and `config.json` revalidated.
+- **GitHub's web URLs** (the `html_url`s) answer `302` to the UI's page: `/{org}`, `/{owner}/{repo}`
+  (also `.git`), `issues`, `issues/{n}`, `issues/new`, `pulls`, `pull/{n}` (and its tabs),
+  `actions`, `actions/runs/{id}` (and `…/job/{id}`, the run's page), `tree/{ref}/{path}` and
+  `blob/{ref}/{path}`. As refs may have slashes, the longest branch or tag the caller can read
+  wins, else the first segment. Users, commits, compares, releases and apps have no page: `404`.
+  These are GET only and less specific than the API's mappings; paths under any of GitHub's API
+  namespaces (`repos`, `orgs`, `users`, `search`, …) or starting with `_` are never pages, so
+  unknown API paths stay `404`. git's smart HTTP paths are answered first, by a filter.
 
 ## 10. Testing
 

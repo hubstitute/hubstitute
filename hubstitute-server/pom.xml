@@ -177,6 +177,8 @@
                             </classpathDependencyExcludes>
                             <systemPropertyVariables>
                                 <hubstitute.exercised-operations>${hubstitute.exercised-operations}</hubstitute.exercised-operations>
+                                <!-- The vendored GitHub API descriptions, untrimmed -->
+                                <hubstitute.github-descriptions>${project.basedir}/../openapi/github</hubstitute.github-descriptions>
                             </systemPropertyVariables>
                         </configuration>
                     </execution>
@@ -192,6 +194,7 @@
                             </includes>
                             <systemPropertyVariables>
                                 <hubstitute.exercised-operations>${hubstitute.exercised-operations-act}</hubstitute.exercised-operations>
+                                <hubstitute.github-descriptions>${project.basedir}/../openapi/github</hubstitute.github-descriptions>
                             </systemPropertyVariables>
                         </configuration>
                     </execution>

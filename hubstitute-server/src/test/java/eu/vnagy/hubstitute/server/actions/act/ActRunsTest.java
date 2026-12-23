@@ -298,6 +298,14 @@ class ActRunsTest extends ActTest {
         api().get(location.substring(location.indexOf("/_hubstitute/")), "Origin", "null");
     assertThat(crossOrigin.header("Access-Control-Allow-Origin")).isEqualTo("*");
     assertThat(crossOrigin.body()).contains("about to fail");
+
+    // The job's web page is its run's in the web UI, which shows a run's jobs together.
+    String html = job.get("html_url").asString();
+    assertThat(html).startsWith(baseUrl() + "/");
+    Api.Response page = api().get(html.substring(baseUrl().length()));
+    assertThat(page.status()).isEqualTo(302);
+    assertThat(page.header("Location"))
+        .isEqualTo(baseUrl() + "/_hubstitute/ui" + repo + "/actions/runs/" + id);
   }
 
   @Test

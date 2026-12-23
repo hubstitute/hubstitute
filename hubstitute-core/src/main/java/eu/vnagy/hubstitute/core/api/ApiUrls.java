@@ -1,6 +1,7 @@
 package eu.vnagy.hubstitute.core.api;
 
 import eu.vnagy.hubstitute.core.config.HubstituteProperties;
+import eu.vnagy.hubstitute.core.ui.UiConfiguration;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import org.springframework.stereotype.Component;
@@ -48,8 +49,13 @@ public class ApiUrls {
     return UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8);
   }
 
-  /** A web (HTML) URL. */
+  /** A web (HTML) URL, in GitHub's layout: hubstitute redirects it to its web UI's page. */
   public URI htmlUri(String path) {
     return URI.create(base + brackets(path));
+  }
+
+  /** A page of hubstitute's web UI. {@code page} starts with a slash and is encoded already. */
+  public URI uiUri(String page) {
+    return URI.create(base + UiConfiguration.BASE + page);
   }
 }
