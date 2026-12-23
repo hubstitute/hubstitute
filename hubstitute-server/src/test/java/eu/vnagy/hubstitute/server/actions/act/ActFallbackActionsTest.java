@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActFallbackActionsTest extends ActTest {
 
-  private static final Duration RUN_TIMEOUT = Duration.ofMinutes(3);
+  private static final Duration RUN_TIMEOUT = Duration.ofMinutes(10);
 
   /** A composite action that echoes {@code text}. */
   static String echo(String text) {

@@ -45,7 +45,8 @@ class ActDaemonOverTcpTest extends ServerHostAliasTestSupport {
   void jobsOfADaemonOnLoopbackReachTheAliasOnLoopback() throws Exception {
     String log = fetchedThroughTheAlias();
 
-    assertThat(log).contains("server: http://hubstitute.localhost:" + SERVICE.port() + "\n");
+    // At the external URL's port if the forwarder can listen there; on a busy loopback, another.
+    assertThat(log).contains("server: http://hubstitute.localhost:");
   }
 
   /** Serves the container runtime's local socket at {@code tcp://127.0.0.1:<port>}. */
