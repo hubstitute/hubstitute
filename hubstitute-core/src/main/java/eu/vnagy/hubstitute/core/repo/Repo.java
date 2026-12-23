@@ -17,8 +17,8 @@ import java.time.Instant;
 import java.util.Locale;
 
 /**
- * A repository: its metadata and settings. Its refs and objects live only in git (DESIGN.md §6), in
- * a bare repository named after {@link #getId()}, so renames don't move directories.
+ * A repository: its metadata and settings. Its refs and objects live only in git, in a bare
+ * repository named after {@link #getId()}, so renames don't move directories.
  *
  * <p>Names are unique per owner case-insensitively, as on GitHub; {@code nameKey} holds the
  * lower-cased name. Settings that only matter for features hubstitute hasn't built yet (merge
@@ -36,7 +36,7 @@ public class Repo {
   public static final int MAX_DESCRIPTION_LENGTH = 1024;
   public static final int MAX_HOMEPAGE_LENGTH = 2048;
 
-  /** Numeric, because GitHub's API exposes repository IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes repository IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;
@@ -128,7 +128,7 @@ public class Repo {
   @Column(nullable = false)
   private int lastIssueNumber;
 
-  /** When something was last pushed: a historical fact, not a ref (DESIGN.md §6). */
+  /** When something was last pushed: a historical fact, not a ref. */
   private Instant pushedAt;
 
   @WhenCreated private Instant createdAt;

@@ -8,10 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Just-in-time users (DESIGN.md §5): the first valid token of an (issuer, subject) pair creates the
- * user, or claims the user a site admin created with that login. Later tokens update the login,
- * name, email and admin flag when they changed. A login change works like a GitHub rename: the ID
- * stays.
+ * Just-in-time users: the first valid token of an (issuer, subject) pair creates the user, or
+ * claims the user a site admin created with that login. Later tokens update the login, name, email
+ * and admin flag when they changed. A login change works like a GitHub rename: the ID stays.
  */
 @Service
 public class AccountProvisioning {

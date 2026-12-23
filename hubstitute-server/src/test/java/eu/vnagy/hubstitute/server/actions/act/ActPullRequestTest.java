@@ -12,8 +12,8 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A {@code pull_request} run in act (DESIGN.md §8): it runs the merge commit, on {@code
- * refs/pull/N/merge}, with both branches' files checked out; and a {@code push} run on its branch.
+ * A {@code pull_request} run in act: it runs the merge commit, on {@code refs/pull/N/merge}, with
+ * both branches' files checked out; and a {@code push} run on its branch.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActPullRequestTest extends ActTest {

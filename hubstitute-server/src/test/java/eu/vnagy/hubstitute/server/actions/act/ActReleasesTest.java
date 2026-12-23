@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * A workflow downloads a tool from another repository's release with its {@code GITHUB_TOKEN}, as
- * {@code curl -L -H "Accept: application/octet-stream"} does (DESIGN.md §5, "Releases (v1)").
+ * {@code curl -L -H "Accept: application/octet-stream"} does.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActReleasesTest extends ActTest {

@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Something that happened to an issue or one of its comments, as a webhook event would tell it:
  * published (as a Spring application event) in the transaction that made the change, so that
- * workflows can be triggered by it (DESIGN.md §8).
+ * workflows can be triggered by it.
  *
  * @param event {@code issues} or {@code issue_comment}
  * @param action the activity type, e.g. {@code opened}, {@code edited}, {@code created}

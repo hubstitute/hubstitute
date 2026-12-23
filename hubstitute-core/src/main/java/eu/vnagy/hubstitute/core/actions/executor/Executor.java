@@ -1,7 +1,7 @@
 package eu.vnagy.hubstitute.core.actions.executor;
 
 /**
- * Runs workflow runs (DESIGN.md §8). hubstitute finds exactly one implementation with {@link
+ * Runs workflow runs. hubstitute finds exactly one implementation with {@link
  * java.util.ServiceLoader}; with none, runs stay {@code queued}, as on GitHub when no runner picks
  * them up.
  *

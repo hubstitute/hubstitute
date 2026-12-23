@@ -38,8 +38,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * The Git Data API: blobs, trees, commits and refs, read from and written to the bare repositories
- * (DESIGN.md §6, §7). Objects are only ever added; refs change by compare-and-swap, so a ref that
- * moved since it was read isn't overwritten.
+ * . Objects are only ever added; refs change by compare-and-swap, so a ref that moved since it was
+ * read isn't overwritten.
  *
  * <p>The errors are GitHub's where its documentation names them ({@code Reference already exists},
  * {@code Update is not a fast forward}, {@code Git Repository is empty.}); the others are ours.

@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- Repositories. Their refs and objects live in git only (DESIGN.md §6). -->
+  <!-- Repositories. Their refs and objects live in git only. -->
   <changeSet id="0003-repository" author="vilmos.nagy">
     <createTable tableName="repository">
       <column name="id" type="bigint" autoIncrement="true">

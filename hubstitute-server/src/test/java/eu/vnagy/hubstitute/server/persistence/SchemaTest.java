@@ -18,9 +18,9 @@ import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
- * Liquibase changesets are written by hand (DESIGN.md §6). This test makes sure they match the
- * Ebean model: it lets Ebean create its own idea of the schema in a separate database schema, and
- * compares both through {@code information_schema}.
+ * Liquibase changesets are written by hand. This test makes sure they match the Ebean model: it
+ * lets Ebean create its own idea of the schema in a separate database schema, and compares both
+ * through {@code information_schema}.
  */
 class SchemaTest extends IntegrationTest {
 

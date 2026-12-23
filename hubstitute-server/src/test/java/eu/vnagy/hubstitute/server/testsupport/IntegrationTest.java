@@ -18,8 +18,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Base class of the integration suite (DESIGN.md §10): starts the real application against a real
- * PostgreSQL and a real OIDC provider. Tests talk to it only over HTTP.
+ * Base class of the integration suite: starts the real application against a real PostgreSQL and a
+ * real OIDC provider. Tests talk to it only over HTTP.
  *
  * <p>The port is chosen before the application starts, so that {@code hubstitute.external-url} is
  * the address the application really listens on, and clients can follow the URLs it returns.

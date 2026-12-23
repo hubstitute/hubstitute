@@ -25,9 +25,9 @@ import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.HttpException;
 
 /**
- * Phase 6's "done when" (DESIGN.md §12): a pull request from a pushed branch is merged through the
- * API by each method, with {@code hub4j/github-api}; the result is seen over git; a conflicting
- * pull request reports non-mergeable and refuses to merge.
+ * A pull request from a pushed branch is merged through the API by each method, with {@code
+ * hub4j/github-api}; the result is seen over git; a conflicting pull request reports non-mergeable
+ * and refuses to merge.
  */
 class PullRequestsClientTest extends IntegrationTest {
 

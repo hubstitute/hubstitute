@@ -24,7 +24,7 @@ import org.kohsuke.github.GHPullRequest;
 import org.kohsuke.github.GHRepository;
 import tools.jackson.databind.JsonNode;
 
-/** Labels: the repository's, and on issues and pull requests (DESIGN.md §5, "Labels"). */
+/** Labels: the repository's, and on issues and pull requests. */
 class LabelsTest extends IntegrationTest {
 
   private Bootstrap bootstrap;

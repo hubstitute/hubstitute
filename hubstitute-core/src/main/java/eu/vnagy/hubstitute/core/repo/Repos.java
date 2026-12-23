@@ -30,8 +30,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Repositories (DESIGN.md §5, §6): who may see and change them, and keeping each row and its bare
- * git repository consistent.
+ * Repositories: who may see and change them, and keeping each row and its bare git repository
+ * consistent.
  *
  * <p>Access, as on GitHub: the owner of a user's repository has admin rights; for an
  * organisation's, owners have admin rights and members write access. Site admins have admin rights
@@ -128,7 +128,7 @@ public class Repos {
     validate(repo);
     save(repo);
     long id = repo.getId();
-    // Consistency (DESIGN.md §6): the directory goes away again unless the row is committed.
+    // Consistency: the directory goes away again unless the row is committed.
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
@@ -214,7 +214,7 @@ public class Repos {
     return visible;
   }
 
-  /** {@code DELETE /repos/{owner}/{repo}}: the row first, then the directory (DESIGN.md §6). */
+  /** {@code DELETE /repos/{owner}/{repo}}: the row first, then the directory. */
   @Transactional
   public void delete(String ownerLogin, String name, AuthenticatedAccount caller) {
     Repo repo;

@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Actions secrets and variables of repositories and organisations (DESIGN.md §8). */
+/** Actions secrets and variables of repositories and organisations. */
 @RestController
 public class SecretsAndVariablesController {
 

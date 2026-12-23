@@ -8,9 +8,9 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The part of GitHub Actions' expression language that {@code run-name} needs (DESIGN.md §8):
- * {@code ${{ }}} interpolation, literals, property access, {@code ! == != < <= > >= && ||}, and
- * {@code format}, {@code contains}, {@code startsWith}, {@code endsWith} and {@code toJSON}.
+ * The part of GitHub Actions' expression language that {@code run-name} needs: {@code ${{ }}}
+ * interpolation, literals, property access, {@code ! == != < <= > >= && ||}, and {@code format},
+ * {@code contains}, {@code startsWith}, {@code endsWith} and {@code toJSON}.
  *
  * <p>Values are {@code null}, {@link Boolean}, {@link Double}, {@link String} or a JSON object or
  * array. Arrays can't be indexed. As on GitHub (the docs' "Expressions" page): a missing property

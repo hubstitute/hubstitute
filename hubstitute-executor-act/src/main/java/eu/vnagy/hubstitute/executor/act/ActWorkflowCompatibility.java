@@ -15,9 +15,9 @@ import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 
 /**
- * What of a workflow act refuses but GitHub runs, taken out before act reads it (DESIGN.md §8):
- * {@code concurrency.queue}, at the workflow's and the jobs' level. act 0.2.99 validates workflows
- * against a schema without it, and fails the run before any job. hubstitute doesn't queue runs by
+ * What of a workflow act refuses but GitHub runs, taken out before act reads it: {@code
+ * concurrency.queue}, at the workflow's and the jobs' level. act 0.2.99 validates workflows against
+ * a schema without it, and fails the run before any job. hubstitute doesn't queue runs by
  * concurrency group anyway.
  *
  * <p>The workflow's text is kept as it is but for the lines of what's taken out: parsing and

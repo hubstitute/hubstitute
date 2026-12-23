@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Creates hubstitute tokens and finds the token a request carries (DESIGN.md §5).
+ * Creates hubstitute tokens and finds the token a request carries.
  *
  * <p>Tokens look like GitHub's OAuth tokens: {@code gho_} and 36 random letters and digits (about
  * 214 bits). GitHub's documented token prefixes tell them apart from JWTs.

@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.JsonNode;
 
 /**
- * Releases and their assets (DESIGN.md §5, "Releases (v1)").
+ * Releases and their assets.
  *
  * <p>Reading takes read access to the repository, changing push access. Drafts are only visible
  * with push access. Publishing a release whose tag doesn't exist makes the tag, at {@code

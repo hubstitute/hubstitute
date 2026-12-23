@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Labels: a repository's, and on its issues and pull requests (DESIGN.md §5, "Labels").
+ * Labels: a repository's, and on its issues and pull requests.
  *
  * <p>Whoever may read a repository reads its labels; changing them, and labelling issues, takes
  * push access. Adding a label the repository doesn't have makes it, as GitHub does.

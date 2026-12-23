@@ -12,8 +12,7 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Turns a validated JWT into an authenticated account, creating or updating the user on the way
- * (DESIGN.md §5).
+ * Turns a validated JWT into an authenticated account, creating or updating the user on the way .
  */
 public class JwtAccountConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hubstitute with executor-act on a local kind (or k3d: DISTRIBUTION=k3d) cluster (DESIGN.md §11).
+# hubstitute with executor-act on a local kind (or k3d: DISTRIBUTION=k3d) cluster.
 # See README.md here.
 #
 # Creates the cluster, loads the image, installs the chart, deploys a "greeter" service in another

@@ -1,9 +1,9 @@
 package eu.vnagy.hubstitute.core.actions.executor;
 
 /**
- * What an executor reports about a run; hubstitute's run state machine follows it (DESIGN.md §8).
- * Jobs are named by a key of the executor's choosing, unique in the run; steps are numbered from 1
- * in their job. Calls for one run come one at a time, in order.
+ * What an executor reports about a run; hubstitute's run state machine follows it. Jobs are named
+ * by a key of the executor's choosing, unique in the run; steps are numbered from 1 in their job.
+ * Calls for one run come one at a time, in order.
  */
 public interface RunListener {
 

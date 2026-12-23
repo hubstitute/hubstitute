@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 import org.eclipse.jgit.lib.Constants;
 
 /**
- * The {@code push} and {@code pull_request} filters (DESIGN.md §8), as GitHub's "Workflow syntax"
- * documents them: {@code branches}, {@code tags}, {@code paths} and their {@code -ignore} forms.
+ * The {@code push} and {@code pull_request} filters, as GitHub's "Workflow syntax" documents them:
+ * {@code branches}, {@code tags}, {@code paths} and their {@code -ignore} forms.
  *
  * <p>Patterns are globs: {@code *} matches any characters but {@code /}, {@code **} any characters,
  * {@code ?} and {@code +} make the character before them optional or repeatable, {@code [...]} is a

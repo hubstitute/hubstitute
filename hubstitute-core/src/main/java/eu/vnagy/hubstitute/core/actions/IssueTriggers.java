@@ -8,9 +8,9 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The {@code issues} and {@code issue_comment} triggers (DESIGN.md §8): runs started, in the
- * transaction of the change, with the webhook payload GitHub would send. As on GitHub, what a
- * workflow's {@code GITHUB_TOKEN} does starts no runs, so that workflows can't trigger themselves.
+ * The {@code issues} and {@code issue_comment} triggers: runs started, in the transaction of the
+ * change, with the webhook payload GitHub would send. As on GitHub, what a workflow's {@code
+ * GITHUB_TOKEN} does starts no runs, so that workflows can't trigger themselves.
  */
 @Component
 class IssueTriggers {

@@ -13,8 +13,8 @@ import org.kohsuke.github.GitHubBuilder;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@code GET /rate_limit} and the {@code x-ratelimit-*} headers (DESIGN.md §4): generous fixed
- * limits that never run out, until phase 9's simulation.
+ * {@code GET /rate_limit} and the {@code x-ratelimit-*} headers: generous fixed limits that never
+ * run out, until the admin API simulates them.
  */
 class RateLimitTest extends IntegrationTest {
 

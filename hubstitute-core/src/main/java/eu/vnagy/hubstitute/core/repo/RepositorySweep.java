@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * At startup, before hubstitute takes requests: deletes the git directories of repositories that
- * don't exist (DESIGN.md §6). Such directories are left behind when a directory couldn't be deleted
- * after its row was, or when hubstitute stopped half-way through creating a repository.
+ * don't exist. Such directories are left behind when a directory couldn't be deleted after its row
+ * was, or when hubstitute stopped half-way through creating a repository.
  */
 @Component
 public class RepositorySweep implements InitializingBean {

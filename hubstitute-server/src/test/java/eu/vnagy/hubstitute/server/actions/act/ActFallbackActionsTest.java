@@ -14,9 +14,9 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Actions hubstitute doesn't have come from the fallback server (DESIGN.md §8), github.com by
- * default, here a {@link FallbackGitServer}: at the top level, inside local composite actions, by
- * tag or by commit. hubstitute's own repository wins; one without the ref falls back.
+ * Actions hubstitute doesn't have come from the fallback server, github.com by default, here a
+ * {@link FallbackGitServer}: at the top level, inside local composite actions, by tag or by commit.
+ * hubstitute's own repository wins; one without the ref falls back.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActFallbackActionsTest extends ActTest {

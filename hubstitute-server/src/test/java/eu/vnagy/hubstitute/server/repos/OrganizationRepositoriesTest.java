@@ -17,8 +17,8 @@ import org.kohsuke.github.GHRepository;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Organisations' repositories ({@code POST /orgs/{org}/repos}) and who may do what with them
- * (DESIGN.md §5): owners have admin rights, members write access.
+ * Organisations' repositories ({@code POST /orgs/{org}/repos}) and who may do what with them :
+ * owners have admin rights, members write access.
  */
 class OrganizationRepositoriesTest extends IntegrationTest {
 

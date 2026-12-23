@@ -10,8 +10,8 @@ import org.springframework.security.oauth2.server.resource.InvalidBearerTokenExc
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 
 /**
- * Authenticates requests with a hubstitute token (DESIGN.md §5). The account's admin flag is the
- * one its last JWT set.
+ * Authenticates requests with a hubstitute token. The account's admin flag is the one its last JWT
+ * set.
  */
 public class HubstituteTokenAuthentication {
 

@@ -16,9 +16,8 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
- * A release (DESIGN.md §5, "Releases (v1)"): a tag, with notes and assets. Its tag lives in git;
- * the release names it. Table {@code repository_release}, as {@code release} is a reserved word in
- * some databases.
+ * A release: a tag, with notes and assets. Its tag lives in git; the release names it. Table {@code
+ * repository_release}, as {@code release} is a reserved word in some databases.
  */
 @Entity
 @Table(
@@ -26,7 +25,7 @@ import java.time.Instant;
     uniqueConstraints = @UniqueConstraint(columnNames = {"repository_id", "tag_name"}))
 public class Release {
 
-  /** Numeric, because GitHub's API exposes release IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes release IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

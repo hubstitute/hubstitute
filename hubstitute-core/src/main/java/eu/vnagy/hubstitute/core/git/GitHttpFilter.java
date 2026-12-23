@@ -31,8 +31,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Git's smart HTTP protocol (DESIGN.md §7): clone and fetch (upload-pack) and push (receive-pack),
- * served by JGit, at {@code {external-url}/{owner}/{repo}.git}.
+ * Git's smart HTTP protocol: clone and fetch (upload-pack) and push (receive-pack), served by JGit,
+ * at {@code {external-url}/{owner}/{repo}.git}.
  *
  * <p>Runs after Spring Security, which has authenticated the caller from HTTP Basic credentials
  * with a token as the password, as git clients send them to GitHub. Access follows the REST API's

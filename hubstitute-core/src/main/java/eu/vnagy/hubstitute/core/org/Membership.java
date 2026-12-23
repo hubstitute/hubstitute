@@ -18,7 +18,7 @@ import java.util.UUID;
 
 /**
  * A user's membership of an organisation. Memberships are active as soon as they exist: hubstitute
- * has no invitations (DESIGN.md §5).
+ * has no invitations.
  */
 @Entity
 @Table(
@@ -26,7 +26,7 @@ import java.util.UUID;
     uniqueConstraints = @UniqueConstraint(columnNames = {"organization_id", "user_id"}))
 public class Membership {
 
-  /** GitHub's API never shows a membership's ID, so it's a UUID (DESIGN.md §6). */
+  /** GitHub's API never shows a membership's ID, so it's a UUID. */
   @Id private UUID id;
 
   @Version private Instant version;

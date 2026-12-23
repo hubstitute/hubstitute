@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Issues and their comments (DESIGN.md §5, "Issues (v1)").
+ * Issues and their comments.
  *
  * <p>Anyone who may read a repository may read its issues. Anyone authenticated who may read it may
  * open issues and comment. The author of an issue or comment may change it, and so may everyone
@@ -87,7 +87,7 @@ public class Issues {
       String direction,
       String since) {}
 
-  /** {@code issues/list-for-repo} (DESIGN.md §5 has the filters). */
+  /** {@code issues/list-for-repo}. */
   @Transactional(readOnly = true)
   public List<Issue> list(String owner, String name, AuthenticatedAccount caller, ListQuery q) {
     Repo repo = readable(owner, name, caller).repo();
@@ -446,7 +446,7 @@ public class Issues {
     return visible;
   }
 
-  /** Those with push access triage: hubstitute has no separate triage role (DESIGN.md §5). */
+  /** Those with push access triage: hubstitute has no separate triage role. */
   static boolean canTriage(Repos.Visible visible) {
     return visible.permission().atLeast(RepoPermission.WRITE);
   }
@@ -478,8 +478,8 @@ public class Issues {
   }
 
   /**
-   * hubstitute has no milestones or issue types yet (DESIGN.md §13): none can be found, so asking
-   * for one is refused, where GitHub would refuse an unknown one.
+   * hubstitute has no milestones or issue types yet: none can be found, so asking for one is
+   * refused, where GitHub would refuse an unknown one.
    */
   private static void refuseUnmodelled(IssueRequest req) {
     if (req.milestone()) {

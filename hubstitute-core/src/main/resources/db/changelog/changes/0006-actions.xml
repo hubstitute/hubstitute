@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- A workflow's GITHUB_TOKEN works for its run's repository only (DESIGN.md §5). -->
+  <!-- A workflow's GITHUB_TOKEN works for its run's repository only. -->
   <changeSet id="0006-access-token-repository" author="vilmos.nagy">
     <addColumn tableName="access_token">
       <column name="repository_id" type="bigint">
@@ -18,7 +18,7 @@
     </createIndex>
   </changeSet>
 
-  <!-- Workflows, their runs, jobs and steps go away with their repository (DESIGN.md §8). -->
+  <!-- Workflows, their runs, jobs and steps go away with their repository. -->
   <changeSet id="0006-actions" author="vilmos.nagy">
     <createTable tableName="workflow">
       <column name="id" type="bigint" autoIncrement="true">

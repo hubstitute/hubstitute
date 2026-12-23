@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Labels: a repository's, and on issues and pull requests (DESIGN.md §5, "Labels"). */
+/** Labels: a repository's, and on issues and pull requests. */
 @RestController
 public class LabelsController {
 

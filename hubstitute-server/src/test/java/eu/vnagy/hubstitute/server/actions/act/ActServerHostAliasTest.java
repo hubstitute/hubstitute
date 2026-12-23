@@ -11,7 +11,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * Jobs reach hubstitute at {@code server-host-alias} with git, at the external URL's port, though
- * nothing listens there on {@code 127.0.0.1} (DESIGN.md §8, "The server's host name in jobs").
+ * nothing listens there on {@code 127.0.0.1}.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActServerHostAliasTest extends ServerHostAliasTestSupport {

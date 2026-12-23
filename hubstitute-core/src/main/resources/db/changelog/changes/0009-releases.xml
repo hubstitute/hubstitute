@@ -6,7 +6,7 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
   <!--
-    Releases and their assets (DESIGN.md §5). They go away with their repository; the assets'
+    Releases and their assets. They go away with their repository; the assets'
     files live in the repository's directory.
   -->
   <changeSet id="0009-releases" author="vilmos.nagy">

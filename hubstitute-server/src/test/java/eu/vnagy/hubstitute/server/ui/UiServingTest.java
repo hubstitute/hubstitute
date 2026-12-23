@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * How the web UI is served (DESIGN.md §9): to anyone, since it holds no data; with its hashed
- * assets cached for good, and the rest revalidated.
+ * How the web UI is served: to anyone, since it holds no data; with its hashed assets cached for
+ * good, and the rest revalidated.
  */
 class UiServingTest extends IntegrationTest {
 

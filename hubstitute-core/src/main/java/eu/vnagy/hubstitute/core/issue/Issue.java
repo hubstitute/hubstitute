@@ -42,7 +42,7 @@ public class Issue {
   /** GitHub's limit for issue and comment bodies. */
   public static final int MAX_BODY_LENGTH = 65536;
 
-  /** Numeric, because GitHub's API exposes issue IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes issue IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

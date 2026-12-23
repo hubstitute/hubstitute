@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Every implemented operation ({@code openapi/operations.txt}) is exercised by at least one test
- * that got a successful response (DESIGN.md §4).
+ * that got a successful response.
  *
  * <p>The Surefire suites record exercised operations into files; this test runs afterwards, in
  * Failsafe. When running only some tests, skip it with {@code -DskipITs}.

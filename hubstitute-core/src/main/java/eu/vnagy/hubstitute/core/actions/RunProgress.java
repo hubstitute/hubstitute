@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The run state machine (DESIGN.md §8): what an executor reports, written down. Each report is a
- * transaction of its own. Reports for runs that are gone (their repository deleted) or already
- * completed are ignored, so that an executor can't move a run back.
+ * The run state machine: what an executor reports, written down. Each report is a transaction of
+ * its own. Reports for runs that are gone (their repository deleted) or already completed are
+ * ignored, so that an executor can't move a run back.
  */
 @Component
 public class RunProgress {

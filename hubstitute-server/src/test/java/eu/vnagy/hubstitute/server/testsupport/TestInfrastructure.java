@@ -13,7 +13,7 @@ public class TestInfrastructure {
 
   public static final String POSTGRES_IMAGE = "postgres:19-alpine";
 
-  /** Docker-in-Docker, the job runtime in the image and Kubernetes tests (DESIGN.md §11). */
+  /** Docker-in-Docker, the job runtime in the image and Kubernetes tests. */
   public static final String DIND_IMAGE = "docker.io/library/docker:29.10.2-dind";
 
   @Bean

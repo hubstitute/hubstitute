@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * A run of a workflow: {@code queued}, then {@code in_progress}, then {@code completed} with a
- * conclusion (DESIGN.md §8). The executor drives it through a {@link
+ * conclusion. The executor drives it through a {@link
  * eu.vnagy.hubstitute.core.actions.executor.RunListener}; it never writes here itself.
  */
 @Entity
@@ -29,7 +29,7 @@ public class WorkflowRun {
   public static final String IN_PROGRESS = "in_progress";
   public static final String COMPLETED = "completed";
 
-  /** Numeric, because GitHub's API exposes run IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes run IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;
@@ -110,7 +110,7 @@ public class WorkflowRun {
   @Column(nullable = false)
   private boolean cancelRequested;
 
-  /** The run's {@code GITHUB_TOKEN} while it has one (DESIGN.md §5). */
+  /** The run's {@code GITHUB_TOKEN} while it has one. */
   private Long tokenId;
 
   private Instant runStartedAt;

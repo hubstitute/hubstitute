@@ -21,10 +21,9 @@ import org.testcontainers.DockerClientFactory;
 
 /**
  * The container runtime listens on a loopback TCP address, as the Docker-in-Docker sidecar in the
- * Kubernetes pod does (DESIGN.md §8, "The server's host name in jobs"): its host network is the
- * executor's, so jobs reach {@code server-host-alias} on loopback with git, through the forwarder
- * to the external URL, which nothing answers for on {@code 127.0.0.1}. Here the runtime's local
- * socket is served on a loopback port.
+ * Kubernetes pod does: its host network is the executor's, so jobs reach {@code server-host-alias}
+ * on loopback with git, through the forwarder to the external URL, which nothing answers for on
+ * {@code 127.0.0.1}. Here the runtime's local socket is served on a loopback port.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActDaemonOverTcpTest extends ServerHostAliasTestSupport {

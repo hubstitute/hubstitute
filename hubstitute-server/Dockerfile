@@ -2,7 +2,7 @@
 #   mvn package && docker build -t hubstitute hubstitute-server
 # The jar is split into Spring Boot's layers, so dependency layers are reused across builds.
 #
-# HUBSTITUTE_EXECUTOR picks the workflow executor (DESIGN.md §8, §11): `none` (the default: runs
+# HUBSTITUTE_EXECUTOR picks the workflow executor: `none` (the default: runs
 # stay queued) or `act`, which runs them with the bundled act binary in the container runtime at
 # HUBSTITUTE_EXECUTOR_ACT_DOCKER_HOST.
 
@@ -40,7 +40,7 @@ COPY --from=extract /extract/layers/snapshot-dependencies/ ./
 COPY --from=extract /extract/layers/application/ ./
 COPY target/executors/ /app/executors/
 USER hubstitute
-# The bare git repositories (DESIGN.md §6); a volume, so that they outlive the container.
+# The bare git repositories; a volume, so that they outlive the container.
 ENV HUBSTITUTE_DATA_DIR=/var/lib/hubstitute
 ENV HUBSTITUTE_EXECUTOR=none
 VOLUME /var/lib/hubstitute

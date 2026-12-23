@@ -26,8 +26,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * GitHub Enterprise Server's site-admin endpoints that bootstrapping needs (DESIGN.md §5). Only
- * site admins get here: {@code SecurityConfiguration} guards {@code /admin/**}.
+ * GitHub Enterprise Server's site-admin endpoints that bootstrapping needs. Only site admins get
+ * here: {@code SecurityConfiguration} guards {@code /admin/**}.
  */
 @RestController
 public class EnterpriseAdminController {

@@ -16,8 +16,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code actions/create-github-app-token}, GitHub's own at a pinned commit, mints an installation
- * token in a workflow, which then comments on an issue in another repository as the app's bot
- * (DESIGN.md §5, "GitHub Apps").
+ * token in a workflow, which then comments on an issue in another repository as the app's bot .
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActAppTokenTest extends ActTest {

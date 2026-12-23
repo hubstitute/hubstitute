@@ -11,8 +11,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * {@code X-OAuth-Scopes}: a token's scopes, comma-separated, on every response to a request with a
- * hubstitute token, as GitHub does for OAuth tokens. Scopes aren't enforced (DESIGN.md §5). Runs
- * after Spring Security's filters, which have set the authentication by then.
+ * hubstitute token, as GitHub does for OAuth tokens. Scopes aren't enforced. Runs after Spring
+ * Security's filters, which have set the authentication by then.
  */
 @Component
 public class OAuthScopesFilter extends OncePerRequestFilter {

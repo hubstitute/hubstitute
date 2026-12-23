@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- A run's display title, its evaluated run-name (DESIGN.md §8). Older runs had their name. -->
+  <!-- A run's display title, its evaluated run-name. Older runs had their name. -->
   <changeSet id="0010-run-display-title" author="vilmos.nagy">
     <addColumn tableName="workflow_run">
       <column name="display_title" type="varchar(1024)"/>

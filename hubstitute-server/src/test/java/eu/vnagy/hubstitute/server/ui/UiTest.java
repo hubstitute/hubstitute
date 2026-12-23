@@ -25,9 +25,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Base class of the web UI's tests (DESIGN.md §10): the real application with a real Keycloak,
- * driven by a real Chromium (Playwright), which logs in on Keycloak's login page. Every response
- * the UI gets from the API is validated against the GitHub description, as in the other tests.
+ * Base class of the web UI's tests: the real application with a real Keycloak, driven by a real
+ * Chromium (Playwright), which logs in on Keycloak's login page. Every response the UI gets from
+ * the API is validated against the GitHub description, as in the other tests.
  */
 @SpringBootTest(classes = HubstituteApplication.class, webEnvironment = WebEnvironment.DEFINED_PORT)
 @Import(TestInfrastructure.class)

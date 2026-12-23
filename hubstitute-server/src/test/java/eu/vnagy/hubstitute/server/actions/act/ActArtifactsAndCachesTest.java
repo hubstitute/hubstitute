@@ -11,8 +11,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code actions/upload-artifact}, {@code actions/download-artifact} and {@code actions/cache}
- * work: act's artifact and cache servers are on (DESIGN.md §8, "hubstitute-executor-act"). The
- * actions are GitHub's own, at pinned commits, seeded as mirrors in hubstitute as a user would.
+ * work: act's artifact and cache servers are on. The actions are GitHub's own, at pinned commits,
+ * seeded as mirrors in hubstitute as a user would.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActArtifactsAndCachesTest extends ActTest {

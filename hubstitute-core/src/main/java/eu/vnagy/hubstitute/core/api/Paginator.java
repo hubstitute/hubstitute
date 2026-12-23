@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * GitHub's pagination (DESIGN.md §4): {@code per_page} (default 30, at most 100) and {@code page}
- * (from 1), and an RFC 8288 {@code Link} header with {@code first}, {@code prev}, {@code next} and
- * {@code last}, whichever apply. Values that aren't numbers are ignored, as GitHub ignores them.
+ * GitHub's pagination: {@code per_page} (default 30, at most 100) and {@code page} (from 1), and an
+ * RFC 8288 {@code Link} header with {@code first}, {@code prev}, {@code next} and {@code last},
+ * whichever apply. Values that aren't numbers are ignored, as GitHub ignores them.
  */
 @Component
 public class Paginator {

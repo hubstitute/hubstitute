@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The Git Data API through a real client: blob, tree, commit, then move the branch, as clients do
- * to commit without a working copy. This is phase 4's "done when".
+ * to commit without a working copy.
  */
 class GitDataFlowTest extends IntegrationTest {
 

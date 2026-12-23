@@ -12,10 +12,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
 /**
- * Serves the web UI at {@link #BASE} (DESIGN.md §9): a path no GitHub URL has, since logins can't
- * start with an underscore. Its assets have content hashes in their names, so they're cached for
- * good; everything else (index.html, config.json) is revalidated, cheaply, with ETags. The UI's own
- * pages (no file extension) are index.html, for its router.
+ * Serves the web UI at {@link #BASE}: a path no GitHub URL has, since logins can't start with an
+ * underscore. Its assets have content hashes in their names, so they're cached for good; everything
+ * else (index.html, config.json) is revalidated, cheaply, with ETags. The UI's own pages (no file
+ * extension) are index.html, for its router.
  */
 @Configuration
 public class UiConfiguration implements WebMvcConfigurer {

@@ -17,14 +17,14 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * A hubstitute token (DESIGN.md §5): an opaque, long-lived, PAT-like secret. Only its SHA-256 hash
- * is stored, so the token itself is shown once, when it's created.
+ * A hubstitute token: an opaque, long-lived, PAT-like secret. Only its SHA-256 hash is stored, so
+ * the token itself is shown once, when it's created.
  */
 @Entity
 @Table(name = "access_token")
 public class AccessToken {
 
-  /** GitHub's API shows an authorization's numeric ID, so this is a sequence (DESIGN.md §6). */
+  /** GitHub's API shows an authorization's numeric ID, so this is a sequence. */
   @Id private Long id;
 
   @Version private Instant version;
@@ -44,7 +44,7 @@ public class AccessToken {
   @Column(nullable = false, length = 8)
   private String tokenLastEight;
 
-  /** Space-separated, as in OAuth. Scopes are stored and echoed, not enforced (DESIGN.md §5). */
+  /** Space-separated, as in OAuth. Scopes are stored and echoed, not enforced. */
   @Column(nullable = false, length = 4000)
   private String scopes;
 

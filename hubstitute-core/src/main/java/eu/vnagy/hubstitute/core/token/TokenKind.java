@@ -8,6 +8,6 @@ public enum TokenKind {
   IMPERSONATION,
   /** A workflow run's {@code GITHUB_TOKEN}: for its repository only, while the run runs. */
   WORKFLOW,
-  /** A GitHub App installation's token: its bot's, for an hour (DESIGN.md §5). */
+  /** A GitHub App installation's token: its bot's, for an hour. */
   INSTALLATION
 }

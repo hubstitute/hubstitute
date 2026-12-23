@@ -43,8 +43,8 @@ import org.testcontainers.images.RemoteDockerImage;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * The executor-act suite (DESIGN.md §10): the application with executor-act, running tiny
- * alpine-based workflows. Only this suite's Surefire execution has executor-act on the classpath.
+ * The executor-act suite: the application with executor-act, running tiny alpine-based workflows.
+ * Only this suite's Surefire execution has executor-act on the classpath.
  *
  * <p>act is a pinned release, downloaded once (checked against its SHA-256) into {@code
  * ~/.cache/hubstitute}; the job image is pulled once, so runs need no network. Actions hubstitute

@@ -13,9 +13,9 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The {@code issues} and {@code issue_comment} triggers (DESIGN.md §8), in the main suite: runs
- * stay {@code queued}, so what an event triggered is what the runs list shows. executor-act's suite
- * checks the payload a run gets.
+ * The {@code issues} and {@code issue_comment} triggers, in the main suite: runs stay {@code
+ * queued}, so what an event triggered is what the runs list shows. executor-act's suite checks the
+ * payload a run gets.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

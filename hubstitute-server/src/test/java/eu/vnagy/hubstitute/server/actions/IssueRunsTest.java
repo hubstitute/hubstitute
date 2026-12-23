@@ -13,8 +13,8 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The runs an issue or pull request triggered (DESIGN.md §9, "Web UI"): hubstitute's own endpoint,
- * as GitHub's API has no way to ask. It answers like {@code GET …/actions/runs}.
+ * The runs an issue or pull request triggered: hubstitute's own endpoint, as GitHub's API has no
+ * way to ask. It answers like {@code GET …/actions/runs}.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

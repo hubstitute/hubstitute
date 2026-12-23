@@ -3,9 +3,9 @@ package eu.vnagy.hubstitute.server.testsupport;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The URLs the log and release-asset downloads redirect to (DESIGN.md §9, "Web UI"). They carry
- * their own credential, so any web page may read them: the web UI can run on another origin than
- * hubstitute's external URL, and fetch follows its redirects there.
+ * The URLs the log and release-asset downloads redirect to. They carry their own credential, so any
+ * web page may read them: the web UI can run on another origin than hubstitute's external URL, and
+ * fetch follows its redirects there.
  */
 public final class SignedUrls {
 

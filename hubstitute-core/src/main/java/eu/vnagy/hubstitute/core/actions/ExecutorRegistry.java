@@ -15,8 +15,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * The workflow executor, found with {@link ServiceLoader} (DESIGN.md §8): exactly one is used for
- * every run; with none, runs stay {@code queued}; with more than one, hubstitute doesn't start.
+ * The workflow executor, found with {@link ServiceLoader}: exactly one is used for every run; with
+ * none, runs stay {@code queued}; with more than one, hubstitute doesn't start.
  */
 @Component
 public class ExecutorRegistry {

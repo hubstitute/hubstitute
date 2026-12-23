@@ -1,4 +1,4 @@
-# hubstitute's Helm chart (DESIGN.md §11). See deploy/kind/README.md for a quickstart.
+# hubstitute's Helm chart. See deploy/kind/README.md for a quickstart.
 
 image:
   # Built with `mvn package && docker build -t hubstitute hubstitute-server`.

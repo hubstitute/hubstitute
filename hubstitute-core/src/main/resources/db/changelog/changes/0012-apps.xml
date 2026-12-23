@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- GitHub Apps, their installations and installation tokens (DESIGN.md §5). -->
+  <!-- GitHub Apps, their installations and installation tokens. -->
   <changeSet id="0012-apps" author="vilmos.nagy">
     <createTable tableName="github_app">
       <column name="id" type="bigint" autoIncrement="true">

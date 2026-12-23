@@ -12,7 +12,7 @@
 
     <artifactId>hubstitute-executor-mock</artifactId>
     <name>hubstitute-executor-mock</name>
-    <description>Workflow executor whose run outcomes tests control through the admin API. Empty until phase 8.</description>
+    <description>Workflow executor whose run outcomes tests control through the admin API. Not built yet.</description>
 
     <dependencies>
         <dependency>

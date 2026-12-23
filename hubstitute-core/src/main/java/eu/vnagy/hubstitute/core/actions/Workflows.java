@@ -21,9 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Workflow discovery (DESIGN.md §8): the {@code .github/workflows/*.yml} (and {@code .yaml}) files
- * on the default branch. Each file gets a row, and so a stable ID, the first time it's seen; a
- * workflow whose file is gone stays, as {@code deleted}.
+ * Workflow discovery: the {@code .github/workflows/*.yml} (and {@code .yaml}) files on the default
+ * branch. Each file gets a row, and so a stable ID, the first time it's seen; a workflow whose file
+ * is gone stays, as {@code deleted}.
  */
 @Service
 public class Workflows {

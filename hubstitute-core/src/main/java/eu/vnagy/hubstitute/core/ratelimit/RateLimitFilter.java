@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Gives every REST response GitHub's {@code x-ratelimit-*} headers (DESIGN.md §4). It runs after
- * Spring Security, so it knows whether the caller is authenticated.
+ * Gives every REST response GitHub's {@code x-ratelimit-*} headers. It runs after Spring Security,
+ * so it knows whether the caller is authenticated.
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {

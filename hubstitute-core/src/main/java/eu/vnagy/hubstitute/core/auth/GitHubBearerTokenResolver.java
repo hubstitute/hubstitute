@@ -12,9 +12,9 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
  * the two schemes GitHub accepts. A header with any other scheme is ignored and the request is
  * anonymous, as on real GitHub (observed).
  *
- * <p>Git clients send HTTP Basic credentials instead (DESIGN.md §7): on git's smart HTTP paths, the
- * token is the password, with any username, or the username, with no password ({@code
- * https://<token>@host/…}), as GitHub accepts both.
+ * <p>Git clients send HTTP Basic credentials instead: on git's smart HTTP paths, the token is the
+ * password, with any username, or the username, with no password ({@code https://<token>@host/…}),
+ * as GitHub accepts both.
  */
 public class GitHubBearerTokenResolver implements BearerTokenResolver {
 

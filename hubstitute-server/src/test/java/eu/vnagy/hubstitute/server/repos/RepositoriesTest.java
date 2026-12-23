@@ -25,9 +25,8 @@ import org.kohsuke.github.GitHub;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Repositories of users (DESIGN.md §5, §6): {@code POST /user/repos}, {@code GET}/{@code
- * PATCH}/{@code DELETE /repos/{owner}/{repo}}. Organisations' repositories are in {@link
- * OrganizationRepositoriesTest}.
+ * Repositories of users: {@code POST /user/repos}, {@code GET}/{@code PATCH}/{@code DELETE
+ * /repos/{owner}/{repo}}. Organisations' repositories are in {@link OrganizationRepositoriesTest}.
  */
 class RepositoriesTest extends IntegrationTest {
 
@@ -511,7 +510,7 @@ class RepositoriesTest extends IntegrationTest {
         "Requires authentication");
   }
 
-  /** The row goes, then the bare repository (DESIGN.md §6). */
+  /** The row goes, then the bare repository. */
   @Test
   void aRealClientDeletesARepository() throws IOException {
     GitHub github = github(owner.serialize());
@@ -544,8 +543,8 @@ class RepositoriesTest extends IntegrationTest {
   }
 
   /**
-   * Consistency (DESIGN.md §6): when git can't create the bare repository, the request fails and
-   * leaves no row behind. The failure is real: the repositories directory is made a file.
+   * Consistency: when git can't create the bare repository, the request fails and leaves no row
+   * behind. The failure is real: the repositories directory is made a file.
    */
   @Test
   void aGitFailureLeavesNoRepository() throws IOException {

@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * A run's {@code display_title}: the workflow's {@code run-name}, evaluated when the run is made,
- * or a default per event (DESIGN.md §8). In the main suite, where runs stay {@code queued}.
+ * or a default per event. In the main suite, where runs stay {@code queued}.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

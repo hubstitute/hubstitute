@@ -18,8 +18,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Encrypts what the database keeps of Actions secrets, and the private keys clients encrypt them
- * for (DESIGN.md §8): AES-256-GCM, with {@code hubstitute.actions.secret-key}, or a key generated
- * into the data directory the first time one is needed.
+ * for: AES-256-GCM, with {@code hubstitute.actions.secret-key}, or a key generated into the data
+ * directory the first time one is needed.
  */
 @Component
 class SecretCipher {

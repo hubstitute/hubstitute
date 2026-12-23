@@ -28,7 +28,7 @@ import java.util.List;
     uniqueConstraints = @UniqueConstraint(columnNames = {"app_id", "account_id"}))
 public class Installation {
 
-  /** Numeric, because GitHub's API exposes installation IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes installation IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

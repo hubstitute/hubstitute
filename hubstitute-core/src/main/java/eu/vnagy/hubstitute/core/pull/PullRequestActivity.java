@@ -4,8 +4,8 @@ import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import java.util.Map;
 
 /**
- * Something happened to a pull request, as GitHub's {@code pull_request} webhook event has it
- * (DESIGN.md §8): published in the transaction of the change.
+ * Something happened to a pull request, as GitHub's {@code pull_request} webhook event has it :
+ * published in the transaction of the change.
  *
  * @param action {@code opened}, {@code synchronize}, {@code edited}, {@code closed}, {@code
  *     reopened}

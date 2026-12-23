@@ -14,7 +14,7 @@
     <name>hubstitute-ui</name>
     <description>
         The web UI (React, TypeScript, Vite), built into the jar under hubstitute-ui/ and served at
-        /_hubstitute/ui (DESIGN.md §9). Node and npm are downloaded, at a pinned version, into node/.
+        /_hubstitute/ui. Node and npm are downloaded, at a pinned version, into node/.
     </description>
 
     <properties>

@@ -14,8 +14,8 @@ import java.util.Comparator;
 import java.util.Locale;
 
 /**
- * A repository's label (DESIGN.md §5, "Labels"). Names are unique in the repository ignoring case,
- * as on GitHub: {@code nameKey} is the name in lower case. Table {@code repository_label}.
+ * A repository's label. Names are unique in the repository ignoring case, as on GitHub: {@code
+ * nameKey} is the name in lower case. Table {@code repository_label}.
  */
 @Entity
 @Table(
@@ -30,7 +30,7 @@ public class Label {
   /** GitHub's colour for labels made without one, and for those made by adding them to issues. */
   public static final String DEFAULT_COLOR = "ededed";
 
-  /** Numeric, because GitHub's API exposes label IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes label IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

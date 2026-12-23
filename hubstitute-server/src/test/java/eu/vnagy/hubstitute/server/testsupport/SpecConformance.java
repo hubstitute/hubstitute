@@ -28,9 +28,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Checks responses against the trimmed GitHub descriptions that {@code hubstitute-core} ships on
- * its classpath (DESIGN.md §4), and records which operations were exercised. Each operation is
- * checked against the description it comes from: api.github.com's, or GitHub Enterprise Server's
- * for the GHES-only ones.
+ * its classpath, and records which operations were exercised. Each operation is checked against the
+ * description it comes from: api.github.com's, or GitHub Enterprise Server's for the GHES-only
+ * ones.
  *
  * <p>Responses to paths the description doesn't know (health, unknown paths) aren't checked.
  * Neither are statuses an operation doesn't document, e.g. a {@code 400} for an unsupported API
@@ -263,7 +263,7 @@ public final class SpecConformance {
 
   /**
    * GitHub Enterprise Server's description serves its paths under {@code /api/v3}; hubstitute
-   * serves every path at the root (DESIGN.md §14), so the validator gets a server at the root.
+   * serves every path at the root, so the validator gets a server at the root.
    */
   private static List<Operation> operations(String spec) {
     ObjectNode root = (ObjectNode) JSON.readTree(spec);

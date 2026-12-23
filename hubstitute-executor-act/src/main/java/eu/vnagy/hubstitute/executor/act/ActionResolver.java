@@ -28,11 +28,11 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
 
 /**
- * Resolves a workflow's {@code uses: owner/repo[/path]@ref} actions (DESIGN.md §8): each is cloned,
- * at its ref, from hubstitute's own git server, or, if hubstitute doesn't have the repository or
- * the ref, from the fallback server ({@link FallbackActions}), and handed to act with {@code
- * --local-repository}. The {@code uses:} of the actions it finds are resolved too: of remote
- * actions, and of local ones ({@code uses: ./path}, from the run's checkout).
+ * Resolves a workflow's {@code uses: owner/repo[/path]@ref} actions: each is cloned, at its ref,
+ * from hubstitute's own git server, or, if hubstitute doesn't have the repository or the ref, from
+ * the fallback server ({@link FallbackActions}), and handed to act with {@code --local-repository}.
+ * The {@code uses:} of the actions it finds are resolved too: of remote actions, and of local ones
+ * ({@code uses: ./path}, from the run's checkout).
  *
  * <p>An action found nowhere is {@linkplain Resolution#missing() missing}, except {@code
  * actions/checkout}: act checks out the run's repository itself, without it.

@@ -14,15 +14,14 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
- * A GitHub App (DESIGN.md §5, "GitHub Apps"): registered over the admin API, with a key pair whose
- * public half hubstitute keeps, and a bot account its installation tokens act as. Table {@code
- * github_app}.
+ * A GitHub App: registered over the admin API, with a key pair whose public half hubstitute keeps,
+ * and a bot account its installation tokens act as. Table {@code github_app}.
  */
 @Entity
 @Table(name = "github_app")
 public class App {
 
-  /** Numeric, because GitHub's API exposes app IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes app IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

@@ -13,10 +13,10 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The {@code pull_request} trigger (DESIGN.md §8): runs of the workflows in the pull request's
- * merge commit ({@code refs/pull/N/merge}) whose {@code types} and filters match, with GitHub's
- * payload. A pull request with conflicts has no merge commit, so it runs nothing, as on GitHub; nor
- * does what a workflow's {@code GITHUB_TOKEN} does.
+ * The {@code pull_request} trigger: runs of the workflows in the pull request's merge commit
+ * ({@code refs/pull/N/merge}) whose {@code types} and filters match, with GitHub's payload. A pull
+ * request with conflicts has no merge commit, so it runs nothing, as on GitHub; nor does what a
+ * workflow's {@code GITHUB_TOKEN} does.
  */
 @Component
 class PullRequestTriggers {

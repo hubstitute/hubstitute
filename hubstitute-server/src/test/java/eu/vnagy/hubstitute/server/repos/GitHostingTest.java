@@ -28,8 +28,8 @@ import org.kohsuke.github.GHTag;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Git hosting over smart HTTP (DESIGN.md §7): clone, fetch and push with a token as the password,
- * and the REST API reading what was pushed. This is phase 3's "done when".
+ * Git hosting over smart HTTP: clone, fetch and push with a token as the password, and the REST API
+ * reading what was pushed.
  */
 class GitHostingTest extends IntegrationTest {
 

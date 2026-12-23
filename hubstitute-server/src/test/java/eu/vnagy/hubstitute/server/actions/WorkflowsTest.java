@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-/** Workflow discovery: the {@code .github/workflows} files on the default branch (DESIGN.md §8). */
+/** Workflow discovery: the {@code .github/workflows} files on the default branch. */
 class WorkflowsTest extends ActionsTestSupport {
 
   private static final String CI =

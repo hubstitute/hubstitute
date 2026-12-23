@@ -25,7 +25,7 @@ import org.kohsuke.github.GHRelease;
 import org.kohsuke.github.GHRepository;
 import tools.jackson.databind.JsonNode;
 
-/** Releases and their assets (DESIGN.md §5, "Releases (v1)"). */
+/** Releases and their assets. */
 class ReleasesTest extends IntegrationTest {
 
   private static final byte[] TOOL = "#!/bin/sh\necho the tool\n".getBytes(StandardCharsets.UTF_8);

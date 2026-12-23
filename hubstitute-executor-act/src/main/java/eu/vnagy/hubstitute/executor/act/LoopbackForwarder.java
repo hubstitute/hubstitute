@@ -16,10 +16,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Forwards TCP connections from the loopback address to hubstitute's external URL (DESIGN.md §8,
- * "The server's host name in jobs"), so that jobs on the host's network reach {@code
- * server-host-alias} where git and curl look for it: they resolve every {@code *.localhost} name to
- * loopback themselves, and never read the {@code /etc/hosts} entry the executor adds.
+ * Forwards TCP connections from the loopback address to hubstitute's external URL, so that jobs on
+ * the host's network reach {@code server-host-alias} where git and curl look for it: they resolve
+ * every {@code *.localhost} name to loopback themselves, and never read the {@code /etc/hosts}
+ * entry the executor adds.
  *
  * <p>It listens on {@code 127.0.0.1} at the port asked for, so that {@code GITHUB_SERVER_URL} keeps
  * the external URL's port, or at a free port if that one can't be had (taken, or privileged), and

@@ -35,8 +35,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The bare git repositories, one per repository, at {@code
- * {data-dir}/repositories/{repositoryId}.git} (DESIGN.md §6). Keyed by ID, so that renames don't
- * move directories.
+ * {data-dir}/repositories/{repositoryId}.git}. Keyed by ID, so that renames don't move directories.
  *
  * <p>Refs live only here: branches, tags and the default branch ({@code HEAD}) are always read from
  * git, never from the database.

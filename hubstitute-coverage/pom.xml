@@ -20,7 +20,7 @@
     </description>
 
     <properties>
-        <!-- The gate (DESIGN.md §10) -->
+        <!-- The gate -->
         <coverage.minimum.line>0.95</coverage.minimum.line>
         <coverage.minimum.branch>0.90</coverage.minimum.branch>
         <root.dir>${project.basedir}/..</root.dir>

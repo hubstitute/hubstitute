@@ -19,7 +19,7 @@ import org.kohsuke.github.GitHub;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Organisation memberships (DESIGN.md §5): {@code GET}/{@code PUT}/{@code DELETE
+ * Organisation memberships: {@code GET}/{@code PUT}/{@code DELETE
  * /orgs/{org}/memberships/{username}} and {@code GET /orgs/{org}/members/{username}}.
  */
 class MembershipTest extends IntegrationTest {

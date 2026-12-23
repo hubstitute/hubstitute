@@ -16,8 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * As {@link ActServerHostAliasTest}, but something other than hubstitute listens on the external
- * URL's port at {@code 127.0.0.1}: jobs reach hubstitute at the alias on another port (DESIGN.md
- * §8, "The server's host name in jobs").
+ * URL's port at {@code 127.0.0.1}: jobs reach hubstitute at the alias on another port.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActServerHostAliasPortTakenTest extends ServerHostAliasTestSupport {

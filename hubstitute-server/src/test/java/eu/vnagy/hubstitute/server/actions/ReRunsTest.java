@@ -12,9 +12,9 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Re-running runs, and their attempts (DESIGN.md §8), in the main suite: without an executor, a
- * re-run stays {@code queued}, and runs have no jobs. A run is completed here by cancelling it.
- * executor-act's suite re-runs a failed run for real.
+ * Re-running runs, and their attempts, in the main suite: without an executor, a re-run stays
+ * {@code queued}, and runs have no jobs. A run is completed here by cancelling it. executor-act's
+ * suite re-runs a failed run for real.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * An Actions secret or variable (DESIGN.md §8), of a repository or an organisation. A secret's
- * value is encrypted with the {@link SecretCipher}; a variable's is plain text.
+ * An Actions secret or variable, of a repository or an organisation. A secret's value is encrypted
+ * with the {@link SecretCipher}; a variable's is plain text.
  */
 @Entity
 @Table(

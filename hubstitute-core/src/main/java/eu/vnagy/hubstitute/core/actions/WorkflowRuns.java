@@ -48,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Workflow runs (DESIGN.md §8): dispatching, listing, cancelling, and their jobs and logs.
+ * Workflow runs: dispatching, listing, cancelling, and their jobs and logs.
  *
  * <p>A dispatched run is {@code queued}. Once it's committed, it goes to the executor, if there is
  * one, with a {@code GITHUB_TOKEN} minted for it; the executor then drives it through {@link
@@ -200,10 +200,10 @@ public class WorkflowRuns {
   }
 
   /**
-   * Starts the runs an event triggers (DESIGN.md §8): of the workflows on the default branch's
-   * latest commit whose {@code on} has the event and its activity type ({@code action}). Events
-   * whose workflows' {@code types} default to some types only name them in {@code defaultTypes};
-   * {@code null} stands for all.
+   * Starts the runs an event triggers: of the workflows on the default branch's latest commit whose
+   * {@code on} has the event and its activity type ({@code action}). Events whose workflows' {@code
+   * types} default to some types only name them in {@code defaultTypes}; {@code null} stands for
+   * all.
    *
    * @param payload the event's webhook payload, without {@code repository} and {@code sender}
    */
@@ -246,11 +246,10 @@ public class WorkflowRuns {
   }
 
   /**
-   * Starts the runs an event at a commit triggers ({@code push}, {@code pull_request}; DESIGN.md
-   * §8): of the workflow files at {@code head.sha()}, not the default branch's, whose {@code on}
-   * has the event and its activity type, and whose event configuration {@code filter} accepts
-   * ({@code branches}, {@code paths}, …). A file the repository had no workflow for yet becomes
-   * one.
+   * Starts the runs an event at a commit triggers ({@code push}, {@code pull_request}): of the
+   * workflow files at {@code head.sha()}, not the default branch's, whose {@code on} has the event
+   * and its activity type, and whose event configuration {@code filter} accepts ({@code branches},
+   * {@code paths}, …). A file the repository had no workflow for yet becomes one.
    *
    * @param payload the event's webhook payload, without {@code repository} and {@code sender}
    * @param pullRequest a {@code pull_request} run's pull request; {@code null} otherwise
@@ -455,7 +454,7 @@ public class WorkflowRuns {
 
   /**
    * The runs an issue's or pull request's events triggered, newest first: for the web UI's issue
-   * page (DESIGN.md §9), as GitHub's API can't tell. Takes read access to the repository.
+   * page, as GitHub's API can't tell. Takes read access to the repository.
    */
   @Transactional(readOnly = true)
   public Runs ofIssue(String owner, String name, String number, AuthenticatedAccount caller) {
@@ -538,8 +537,8 @@ public class WorkflowRuns {
 
   /**
    * {@code actions/re-run-workflow}: the run's next attempt, with the event, ref, commit and
-   * workflow file of its first, and the secrets and variables of now (DESIGN.md §8). The attempt
-   * that ended is kept. Only a completed run can be re-run.
+   * workflow file of its first, and the secrets and variables of now. The attempt that ended is
+   * kept. Only a completed run can be re-run.
    */
   @Transactional
   public void rerun(String owner, String name, String runId, AuthenticatedAccount caller) {

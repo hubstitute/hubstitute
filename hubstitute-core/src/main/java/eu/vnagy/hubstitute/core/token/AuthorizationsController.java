@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * GitHub Enterprise Server's (deprecated) OAuth Authorizations API, which hubstitute keeps as the
- * way to create a token for yourself (DESIGN.md §5).
+ * way to create a token for yourself.
  */
 @RestController
 public class AuthorizationsController {

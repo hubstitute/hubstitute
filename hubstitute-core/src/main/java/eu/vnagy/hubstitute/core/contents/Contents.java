@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 /**
  * The Contents API: files and directories at a ref, and commits that change one file. Changes are
  * commits on a branch, made with a compare-and-swap of the branch, so they and pushes over git
- * can't overwrite each other (DESIGN.md §6, §7).
+ * can't overwrite each other.
  */
 @Service
 public class Contents {

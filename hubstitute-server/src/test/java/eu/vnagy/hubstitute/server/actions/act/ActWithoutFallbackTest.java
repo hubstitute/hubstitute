@@ -11,8 +11,8 @@ import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
 /**
- * With {@code fallback-action-url} empty, actions come from hubstitute only (DESIGN.md §8): one it
- * doesn't have fails the run, even if the fallback server has it.
+ * With {@code fallback-action-url} empty, actions come from hubstitute only: one it doesn't have
+ * fails the run, even if the fallback server has it.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 @TestPropertySource(properties = "hubstitute.test.fallback-action-url=")

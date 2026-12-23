@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * {@code GET /repos/{owner}/{repo}/branches}, {@code …/branches/{branch}} and {@code …/tags}: read
- * from git, paginated as GitHub paginates (DESIGN.md §4).
+ * from git, paginated as GitHub paginates.
  */
 class BranchesAndTagsTest extends IntegrationTest {
 

@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** GitHub Actions: workflows, their runs, jobs and logs (DESIGN.md §8). */
+/** GitHub Actions: workflows, their runs, jobs and logs. */
 @RestController
 public class ActionsController {
 
@@ -146,8 +146,8 @@ public class ActionsController {
   }
 
   /**
-   * hubstitute's own, for the web UI (DESIGN.md §9): the runs an issue's or pull request's events
-   * triggered, newest first, as {@code GET …/actions/runs} lists runs.
+   * hubstitute's own, for the web UI: the runs an issue's or pull request's events triggered,
+   * newest first, as {@code GET …/actions/runs} lists runs.
    */
   @GetMapping("/_hubstitute/ui/api/repos/{owner}/{repo}/issues/{number}/runs")
   public ResponseEntity<ActionsListWorkflowRunsForRepo200Response> issueRuns(

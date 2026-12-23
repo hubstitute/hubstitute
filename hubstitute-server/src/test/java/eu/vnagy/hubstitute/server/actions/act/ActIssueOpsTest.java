@@ -12,8 +12,8 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * An "issue ops" workflow (DESIGN.md §8): opening an issue runs it, it reads the event payload, and
- * comments back with its {@code GITHUB_TOKEN}, which starts no further run.
+ * An "issue ops" workflow: opening an issue runs it, it reads the event payload, and comments back
+ * with its {@code GITHUB_TOKEN}, which starts no further run.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActIssueOpsTest extends ActTest {

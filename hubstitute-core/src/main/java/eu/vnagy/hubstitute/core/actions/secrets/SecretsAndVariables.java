@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Actions secrets and variables of repositories and organisations (DESIGN.md §8).
+ * Actions secrets and variables of repositories and organisations.
  *
  * <p>A repository's are for those with admin rights to it, an organisation's for its owners (and
  * site admins); a workflow's {@code GITHUB_TOKEN} manages neither. Names are case-insensitive, and

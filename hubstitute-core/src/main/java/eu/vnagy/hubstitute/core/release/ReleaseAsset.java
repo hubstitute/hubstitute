@@ -14,8 +14,8 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
- * A file of a release. Its bytes are a file in the repository's directory (DESIGN.md §6); this is
- * what's known about it.
+ * A file of a release. Its bytes are a file in the repository's directory; this is what's known
+ * about it.
  */
 @Entity
 @Table(
@@ -23,7 +23,7 @@ import java.time.Instant;
     uniqueConstraints = @UniqueConstraint(columnNames = {"release_id", "name"}))
 public class ReleaseAsset {
 
-  /** Numeric, because GitHub's API exposes asset IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes asset IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

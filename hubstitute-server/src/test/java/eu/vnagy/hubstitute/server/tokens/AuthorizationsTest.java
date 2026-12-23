@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.kohsuke.github.GHAuthorization;
 import tools.jackson.databind.JsonNode;
 
-/** {@code POST /authorizations}, and authentication with hubstitute tokens (DESIGN.md §5). */
+/** {@code POST /authorizations}, and authentication with hubstitute tokens. */
 class AuthorizationsTest extends IntegrationTest {
 
   private Bootstrap bootstrap;
@@ -96,7 +96,7 @@ class AuthorizationsTest extends IntegrationTest {
     assertThat(api().get("/user", token(secret)).header("X-OAuth-Scopes")).isEmpty();
   }
 
-  /** Scopes are stored and echoed as GitHub does, but not enforced (DESIGN.md §5). */
+  /** Scopes are stored and echoed as GitHub does, but not enforced. */
   @Test
   void responsesToTokenRequestsCarryTheTokensScopes() {
     String secret = createToken(json("scopes", List.of("repo", "admin:org")));

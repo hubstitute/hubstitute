@@ -15,13 +15,13 @@
     <description>REST API, domain model, persistence, git storage, auth, executor SPI and admin API.</description>
 
     <properties>
-        <!-- Ends up on the classpath, for response validation in tests (DESIGN.md §4). -->
+        <!-- Ends up on the classpath, for response validation in tests. -->
         <hubstitute.openapi.trimmed>${project.build.directory}/generated-resources/openapi/hubstitute/openapi/api.github.com.json</hubstitute.openapi.trimmed>
         <hubstitute.openapi.ghes.trimmed>${project.build.directory}/generated-resources/openapi/hubstitute/openapi/ghes.json</hubstitute.openapi.ghes.trimmed>
     </properties>
 
     <dependencies>
-        <!-- Workflow files (DESIGN.md §8) -->
+        <!-- Workflow files -->
         <dependency>
             <groupId>org.yaml</groupId>
             <artifactId>snakeyaml</artifactId>
@@ -53,13 +53,13 @@
             <artifactId>ebean-postgres</artifactId>
             <version>${ebean.version}</version>
         </dependency>
-        <!-- Lets Ebean join Spring-managed transactions (DESIGN.md §6) -->
+        <!-- Lets Ebean join Spring-managed transactions -->
         <dependency>
             <groupId>io.ebean</groupId>
             <artifactId>ebean-spring-txn</artifactId>
             <version>${ebean.version}</version>
         </dependency>
-        <!-- Git storage and smart HTTP (DESIGN.md §7) -->
+        <!-- Git storage and smart HTTP -->
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>

@@ -7,8 +7,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 
 /**
- * Sets up users, organisations and tokens the way a test environment would (DESIGN.md §5), over the
- * GitHub-shaped admin endpoints, as a site admin.
+ * Sets up users, organisations and tokens the way a test environment would, over the GitHub-shaped
+ * admin endpoints, as a site admin.
  */
 public final class Bootstrap {
 

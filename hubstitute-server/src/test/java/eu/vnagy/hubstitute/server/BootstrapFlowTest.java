@@ -15,8 +15,8 @@ import org.kohsuke.github.GHOrganization;
 import org.kohsuke.github.GitHub;
 
 /**
- * The bootstrap flow of DESIGN.md §5, end to end: a site admin's JWT sets up an organisation and a
- * user, and mints a token. From there, a real GitHub client uses the token like a PAT.
+ * The bootstrap flow, end to end: a site admin's JWT sets up an organisation and a user, and mints
+ * a token. From there, a real GitHub client uses the token like a PAT.
  */
 class BootstrapFlowTest extends IntegrationTest {
 

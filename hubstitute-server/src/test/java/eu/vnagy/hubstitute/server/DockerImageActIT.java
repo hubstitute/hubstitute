@@ -23,9 +23,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The image with {@code HUBSTITUTE_EXECUTOR=act}, as it runs in Kubernetes (DESIGN.md §11): act,
- * shipped in the image, starts jobs in a Docker-in-Docker sidecar, and the jobs reach hubstitute
- * and a neighbouring service by their DNS names.
+ * The image with {@code HUBSTITUTE_EXECUTOR=act}, as it runs in Kubernetes: act, shipped in the
+ * image, starts jobs in a Docker-in-Docker sidecar, and the jobs reach hubstitute and a
+ * neighbouring service by their DNS names.
  */
 @Testcontainers
 class DockerImageActIT {

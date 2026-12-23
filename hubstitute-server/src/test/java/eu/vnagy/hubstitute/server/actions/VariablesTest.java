@@ -18,7 +18,7 @@ import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GHRepositoryVariable;
 import tools.jackson.databind.JsonNode;
 
-/** Actions variables (DESIGN.md §8): plain-text configuration for workflows. */
+/** Actions variables: plain-text configuration for workflows. */
 class VariablesTest extends IntegrationTest {
 
   private Bootstrap bootstrap;

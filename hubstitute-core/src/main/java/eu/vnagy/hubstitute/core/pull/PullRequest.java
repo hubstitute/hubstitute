@@ -16,9 +16,9 @@ import java.time.Instant;
  * What a pull request has besides its issue: the issue holds its number, title, body, author,
  * state, assignees and comments, as on GitHub, where every pull request is an issue.
  *
- * <p>Where the branches point lives only in git (DESIGN.md §6). {@code headSha} and {@code baseSha}
- * are where they pointed when the pull request last changed state (opened, closed, reopened,
- * merged): historical facts, which answer for a closed pull request.
+ * <p>Where the branches point lives only in git. {@code headSha} and {@code baseSha} are where they
+ * pointed when the pull request last changed state (opened, closed, reopened, merged): historical
+ * facts, which answer for a closed pull request.
  */
 @Entity
 @Table(name = "pull_request")
@@ -27,7 +27,7 @@ public class PullRequest {
   /** Branch names are kept up to this length. */
   public static final int MAX_REF_LENGTH = 255;
 
-  /** Numeric, because GitHub's API exposes pull request IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes pull request IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

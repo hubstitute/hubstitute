@@ -25,8 +25,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Authentication (DESIGN.md §5): stateless, from OIDC JWTs or hubstitute tokens. A credential with
- * one of GitHub's token prefixes ({@code gho_}, …) is a hubstitute token, anything else a JWT.
+ * Authentication: stateless, from OIDC JWTs or hubstitute tokens. A credential with one of GitHub's
+ * token prefixes ({@code gho_}, …) is a hubstitute token, anything else a JWT.
  *
  * <p>Endpoints decide themselves whether they need a caller, so that each can answer like GitHub
  * does. The only rules here: the {@code /_hubstitute} admin API (except health, job logs, release

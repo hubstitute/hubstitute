@@ -286,7 +286,7 @@ public class UserRepresentations {
     return NodeIds.of(account.getType().gitHubName(), account.getId());
   }
 
-  /** hubstitute serves no avatars yet (DESIGN.md §13); the URL is stable and well-formed. */
+  /** hubstitute serves no avatars yet; the URL is stable and well-formed. */
   public URI avatarUrl(Account account) {
     return urls.apiUri("/_hubstitute/avatars/u/" + account.getId());
   }

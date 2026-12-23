@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Releases and release assets (DESIGN.md §5, "Releases (v1)"). */
+/** Releases and release assets. */
 @RestController
 public class ReleasesController {
 

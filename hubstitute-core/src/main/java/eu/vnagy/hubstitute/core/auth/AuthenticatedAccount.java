@@ -20,7 +20,7 @@ public record AuthenticatedAccount(
     Long appId) {
 
   /**
-   * What an installation token may do (DESIGN.md §5, "GitHub Apps").
+   * What an installation token may do.
    *
    * @param tokenId the token's, so that it can revoke itself
    * @param repositoryIds the repositories it works for, beyond reading public ones

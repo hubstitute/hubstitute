@@ -15,7 +15,7 @@ import java.time.Instant;
 
 /**
  * A workflow file a repository has, or had, on its default branch. The row gives it a stable ID and
- * counts its runs; what the workflow says is read from git (DESIGN.md §8).
+ * counts its runs; what the workflow says is read from git.
  */
 @Entity
 @Table(
@@ -23,7 +23,7 @@ import java.time.Instant;
     uniqueConstraints = @UniqueConstraint(columnNames = {"repository_id", "path"}))
 public class Workflow {
 
-  /** Numeric, because GitHub's API exposes workflow IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes workflow IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

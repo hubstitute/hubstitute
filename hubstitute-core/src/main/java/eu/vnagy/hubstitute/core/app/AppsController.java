@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** GitHub Apps' endpoints (DESIGN.md §5, "GitHub Apps"). */
+/** GitHub Apps' endpoints. */
 @RestController
 public class AppsController {
 

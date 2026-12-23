@@ -15,7 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-/** {@code POST /admin/users}: users a site admin creates before they log in (DESIGN.md §5). */
+/** {@code POST /admin/users}: users a site admin creates before they log in. */
 class AdminUsersTest extends IntegrationTest {
 
   private Bootstrap bootstrap;

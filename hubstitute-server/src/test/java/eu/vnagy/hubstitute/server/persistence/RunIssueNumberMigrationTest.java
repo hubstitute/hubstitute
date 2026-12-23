@@ -20,9 +20,9 @@ import org.springframework.core.io.DefaultResourceLoader;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Runs from before runs had their issue's number (DESIGN.md §8) get it when hubstitute is upgraded:
- * from the event payload they kept. The test makes runs, takes their numbers away as an older
- * hubstitute wouldn't have stored them, and runs the backfill again, as an upgrade would.
+ * Runs from before runs had their issue's number get it when hubstitute is upgraded: from the event
+ * payload they kept. The test makes runs, takes their numbers away as an older hubstitute wouldn't
+ * have stored them, and runs the backfill again, as an upgrade would.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

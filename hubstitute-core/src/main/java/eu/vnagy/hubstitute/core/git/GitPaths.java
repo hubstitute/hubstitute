@@ -6,9 +6,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The smart HTTP paths of a repository (DESIGN.md §7): {@code /{owner}/{repo}.git/info/refs},
- * {@code …/git-upload-pack} and {@code …/git-receive-pack}. As on GitHub, the {@code .git} may be
- * left out. No REST path looks like these.
+ * The smart HTTP paths of a repository: {@code /{owner}/{repo}.git/info/refs}, {@code
+ * …/git-upload-pack} and {@code …/git-receive-pack}. As on GitHub, the {@code .git} may be left
+ * out. No REST path looks like these.
  */
 public final class GitPaths {
 

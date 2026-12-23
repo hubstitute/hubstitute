@@ -18,8 +18,8 @@ import org.kohsuke.github.GHRepositoryPublicKey;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A run gets its repository's and organisation's secrets and variables (DESIGN.md §8): repository
- * values win over organisation values of the same name, and secrets are masked in the log.
+ * A run gets its repository's and organisation's secrets and variables: repository values win over
+ * organisation values of the same name, and secrets are masked in the log.
  */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActSecretsTest extends ActTest {

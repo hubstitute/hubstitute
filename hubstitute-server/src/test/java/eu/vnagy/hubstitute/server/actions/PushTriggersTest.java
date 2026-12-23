@@ -13,9 +13,9 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The {@code push} trigger (DESIGN.md §8), in the main suite: runs stay {@code queued}, so what a
- * push triggered is what the runs list shows. Each workflow's {@code run-name} shows parts of its
- * event payload, so the runs' titles show what the payload had.
+ * The {@code push} trigger, in the main suite: runs stay {@code queued}, so what a push triggered
+ * is what the runs list shows. Each workflow's {@code run-name} shows parts of its event payload,
+ * so the runs' titles show what the payload had.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

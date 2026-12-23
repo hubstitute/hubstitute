@@ -23,8 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Sits in front of act's artifact server, for a run (DESIGN.md §8, "Artifacts and caches"): jobs
- * reach act's artifact server through it.
+ * Sits in front of act's artifact server, for a run: jobs reach act's artifact server through it.
  *
  * <p>act signs the blob upload and download URLs it hands out with padded base64url, and {@code
  * actions/upload-artifact} v5 and later (newer {@code @azure/storage-blob}) drop the padding from

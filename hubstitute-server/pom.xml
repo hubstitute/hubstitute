@@ -15,7 +15,7 @@
     <description>The runnable Spring Boot application and its Docker image.</description>
 
     <properties>
-        <!-- Written by the Surefire suite, checked by OperationCoverageIT (DESIGN.md §4) -->
+        <!-- Written by the Surefire suite, checked by OperationCoverageIT -->
         <hubstitute.exercised-operations>${project.build.directory}/exercised-operations.txt</hubstitute.exercised-operations>
         <!-- The act suite's own file: each test JVM starts its file afresh. -->
         <hubstitute.exercised-operations-act>${project.build.directory}/exercised-operations-act.txt</hubstitute.exercised-operations-act>
@@ -39,7 +39,7 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!-- The web UI's built files (DESIGN.md §9) -->
+        <!-- The web UI's built files -->
         <dependency>
             <groupId>eu.vnagy.hubstitute</groupId>
             <artifactId>hubstitute-ui</artifactId>
@@ -79,7 +79,7 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- A real OIDC server issuing real signed tokens (DESIGN.md §5), run in-process on
+        <!-- A real OIDC server issuing real signed tokens, run in-process on
              its Netty server. Its MockWebServer-based server isn't used, and the library is
              banned (no mocks), so it's excluded. -->
         <dependency>
@@ -108,7 +108,7 @@
             <version>${okhttp.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- Real GitHub client (DESIGN.md §10) -->
+        <!-- Real GitHub client -->
         <dependency>
             <groupId>org.kohsuke</groupId>
             <artifactId>github-api</artifactId>
@@ -122,14 +122,14 @@
             <version>${lazysodium.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- Drives the web UI in a real browser (DESIGN.md §10); the browser runs in a container -->
+        <!-- Drives the web UI in a real browser; the browser runs in a container -->
         <dependency>
             <groupId>com.microsoft.playwright</groupId>
             <artifactId>playwright</artifactId>
             <version>${playwright.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- Validates every response against the OpenAPI description (DESIGN.md §4) -->
+        <!-- Validates every response against the OpenAPI description -->
         <dependency>
             <groupId>com.atlassian.oai</groupId>
             <artifactId>openapi-request-validator-core</artifactId>
@@ -165,7 +165,7 @@
                     </systemPropertyVariables>
                 </configuration>
                 <executions>
-                    <!-- The main suite runs without an executor: runs stay queued (DESIGN.md §8). -->
+                    <!-- The main suite runs without an executor: runs stay queued. -->
                     <execution>
                         <id>default-test</id>
                         <configuration>
@@ -180,7 +180,7 @@
                             </systemPropertyVariables>
                         </configuration>
                     </execution>
-                    <!-- The executor-act suite (DESIGN.md §10): the same application, with act. -->
+                    <!-- The executor-act suite: the same application, with act. -->
                     <execution>
                         <id>act-test</id>
                         <goals>
@@ -197,7 +197,7 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- The executors' jars, for the Docker image to put on the classpath (DESIGN.md §11). -->
+            <!-- The executors' jars, for the Docker image to put on the classpath. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>

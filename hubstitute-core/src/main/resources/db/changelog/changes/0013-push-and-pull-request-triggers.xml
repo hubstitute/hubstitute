@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- A pull_request run's pull request (DESIGN.md §8). -->
+  <!-- A pull_request run's pull request. -->
   <changeSet id="0013-push-and-pull-request-triggers" author="vilmos.nagy">
     <addColumn tableName="workflow_run">
       <column name="pull_request_id" type="bigint">

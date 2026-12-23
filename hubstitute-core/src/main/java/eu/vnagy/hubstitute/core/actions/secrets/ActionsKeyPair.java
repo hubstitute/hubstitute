@@ -15,8 +15,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * The key pair clients encrypt a repository's or an organisation's Actions secrets for (DESIGN.md
- * §8). Made the first time it's asked for, and kept, so that clients may cache the public key.
+ * The key pair clients encrypt a repository's or an organisation's Actions secrets for. Made the
+ * first time it's asked for, and kept, so that clients may cache the public key.
  */
 @Entity
 @Table(

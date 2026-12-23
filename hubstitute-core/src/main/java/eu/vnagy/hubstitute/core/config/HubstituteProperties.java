@@ -9,13 +9,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * hubstitute's own configuration, under {@code hubstitute.*}.
  *
  * @param externalUrl the base URL clients reach hubstitute at. Every URL in a response is built
- *     from it, because hubstitute usually runs behind a port mapping or an ingress (DESIGN.md §4).
+ *     from it, because hubstitute usually runs behind a port mapping or an ingress.
  * @param dataDir where hubstitute keeps what isn't in the database: the bare git repositories,
- *     under {@code repositories/} (DESIGN.md §6). Relative paths are resolved against the working
- *     directory.
- * @param auth identity settings (DESIGN.md §5)
- * @param actions GitHub Actions settings (DESIGN.md §8)
- * @param ui the web UI (DESIGN.md §9)
+ *     under {@code repositories/}. Relative paths are resolved against the working directory.
+ * @param auth identity settings
+ * @param actions GitHub Actions settings
+ * @param ui the web UI
  */
 @ConfigurationProperties("hubstitute")
 public record HubstituteProperties(

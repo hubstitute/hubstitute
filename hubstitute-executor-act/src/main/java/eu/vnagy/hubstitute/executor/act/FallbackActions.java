@@ -16,8 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Where actions hubstitute doesn't have come from (DESIGN.md §8): a git server, github.com by
- * default, as GitHub Enterprise Server gets actions from github.com through GitHub Connect.
+ * Where actions hubstitute doesn't have come from: a git server, github.com by default, as GitHub
+ * Enterprise Server gets actions from github.com through GitHub Connect.
  *
  * <p>Its repositories are fetched, anonymously, into a cache in the data directory, a bare
  * repository each, and checked out from there. A commit SHA there is used as it is; a branch or a

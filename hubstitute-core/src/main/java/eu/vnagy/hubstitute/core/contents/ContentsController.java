@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The Contents API. Each change is one commit on a branch, by the caller unless the request names a
  * committer, and counts as a push ({@code pushed_at}). Responses are always JSON: the {@code raw}
- * and {@code html} media types aren't supported (DESIGN.md §4).
+ * and {@code html} media types aren't supported.
  */
 @RestController
 public class ContentsController {

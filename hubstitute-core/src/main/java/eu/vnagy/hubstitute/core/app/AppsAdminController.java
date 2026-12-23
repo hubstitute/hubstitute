@@ -11,8 +11,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The admin API for GitHub Apps (DESIGN.md §9): GitHub makes apps in its web UI, so hubstitute
- * registers and installs them here. Site admins only.
+ * The admin API for GitHub Apps: GitHub makes apps in its web UI, so hubstitute registers and
+ * installs them here. Site admins only.
  */
 @RestController
 public class AppsAdminController {

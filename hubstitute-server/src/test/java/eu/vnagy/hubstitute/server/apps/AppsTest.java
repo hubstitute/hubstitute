@@ -37,8 +37,8 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * GitHub Apps (DESIGN.md §5, "GitHub Apps"): registered and installed over the admin API, they
- * authenticate with JWTs they sign, and mint installation tokens that act as their bot.
+ * GitHub Apps: registered and installed over the admin API, they authenticate with JWTs they sign,
+ * and mint installation tokens that act as their bot.
  */
 class AppsTest extends IntegrationTest {
 

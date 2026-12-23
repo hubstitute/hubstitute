@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Handles {@code X-GitHub-Api-Version} (DESIGN.md §4).
+ * Handles {@code X-GitHub-Api-Version}.
  *
  * <p>hubstitute implements one behaviour: that of the vendored description's version. It accepts
  * every version GitHub currently publishes a description for, because common clients (gh, Octokit)

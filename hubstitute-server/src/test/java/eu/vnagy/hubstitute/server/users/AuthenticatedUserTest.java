@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.kohsuke.github.GHMyself;
 import tools.jackson.databind.JsonNode;
 
-/** {@code GET /user}, and with it the OIDC authentication and just-in-time users (DESIGN.md §5). */
+/** {@code GET /user}, and with it the OIDC authentication and just-in-time users. */
 class AuthenticatedUserTest extends IntegrationTest {
 
   @Test

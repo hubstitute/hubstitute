@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- Re-runs (DESIGN.md §8): a run's attempts. The run is its latest attempt; its earlier ones
+  <!-- Re-runs: a run's attempts. The run is its latest attempt; its earlier ones
        are kept as they ended. Older runs have one attempt, and no ref or sha of their own. -->
   <changeSet id="0015-run-attempts" author="vilmos.nagy">
     <addColumn tableName="workflow_run">

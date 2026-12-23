@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- The issue or pull request whose event triggered a run (DESIGN.md §8). -->
+  <!-- The issue or pull request whose event triggered a run. -->
   <changeSet id="0014-run-issue-number" author="vilmos.nagy">
     <addColumn tableName="workflow_run">
       <column name="issue_number" type="integer"/>

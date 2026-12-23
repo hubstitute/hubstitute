@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Pull requests (DESIGN.md §5, "Pull requests (v1)").
+ * Pull requests.
  *
  * <p>Every pull request is an issue too, numbered from the same sequence. hubstitute has no forks,
  * so head and base are branches of the same repository; opening a pull request takes push access.
@@ -495,7 +495,7 @@ public class PullRequests {
 
   /**
    * Pushes move pull requests: their refs follow their branches, and a push to the head is {@code
-   * synchronize} (DESIGN.md §8).
+   * synchronize}.
    */
   @EventListener
   @Transactional

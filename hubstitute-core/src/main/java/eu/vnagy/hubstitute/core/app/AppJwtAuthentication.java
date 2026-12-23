@@ -18,9 +18,9 @@ import org.springframework.security.oauth2.server.resource.InvalidBearerTokenExc
 import org.springframework.stereotype.Component;
 
 /**
- * Authenticates GitHub Apps by the JWTs they sign (DESIGN.md §5, "GitHub Apps"): RS256, issued by
- * the app's ID or client ID, with {@code iat} and {@code exp} at most ten minutes apart, as GitHub
- * documents. A JWT whose issuer is no app isn't one of these: it goes to the identity provider.
+ * Authenticates GitHub Apps by the JWTs they sign: RS256, issued by the app's ID or client ID, with
+ * {@code iat} and {@code exp} at most ten minutes apart, as GitHub documents. A JWT whose issuer is
+ * no app isn't one of these: it goes to the identity provider.
  */
 @Component
 public class AppJwtAuthentication {

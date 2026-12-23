@@ -3,7 +3,7 @@
 # Only these operations, and the components they reference, are kept from the vendored
 # description (see README.md in this directory). DTOs are generated from the result, and the test
 # suite validates responses against it. Adding an operation means: add its operationId here,
-# implement it, and test it. See DESIGN.md §4.
+# implement it, and test it.
 
 users/get-authenticated
 users/get-by-username

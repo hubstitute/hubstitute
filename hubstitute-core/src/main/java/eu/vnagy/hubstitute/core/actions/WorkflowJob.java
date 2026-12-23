@@ -29,7 +29,7 @@ import java.util.List;
     uniqueConstraints = @UniqueConstraint(columnNames = {"run_id", "run_attempt", "job_key"}))
 public class WorkflowJob {
 
-  /** Numeric, because GitHub's API exposes job IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes job IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Dispatching, listing, reading and cancelling runs, in the main suite: without an executor, so
- * runs stay {@code queued} (DESIGN.md §8). executor-act's suite runs them.
+ * runs stay {@code queued}. executor-act's suite runs them.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

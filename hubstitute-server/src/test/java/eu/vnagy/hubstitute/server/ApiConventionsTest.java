@@ -11,7 +11,7 @@ import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** Behaviour every endpoint shares (DESIGN.md §4). */
+/** Behaviour every endpoint shares. */
 class ApiConventionsTest extends IntegrationTest {
 
   @Test

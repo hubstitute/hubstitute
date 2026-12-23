@@ -11,8 +11,8 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 
 /**
- * An earlier attempt of a run, as it ended (DESIGN.md §8): what of the run changed when it was
- * re-run. Its jobs are the run's jobs of that attempt.
+ * An earlier attempt of a run, as it ended: what of the run changed when it was re-run. Its jobs
+ * are the run's jobs of that attempt.
  */
 @Entity
 @Table(

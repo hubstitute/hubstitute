@@ -8,8 +8,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * GitHub's documented primary rate limits, fixed (DESIGN.md §4, "Rate limits"): they never run out,
- * and nothing is counted. Windows are whole hours, so {@code reset} is the next one.
+ * GitHub's documented primary rate limits, fixed: they never run out, and nothing is counted.
+ * Windows are whole hours, so {@code reset} is the next one.
  */
 final class RateLimits {
 

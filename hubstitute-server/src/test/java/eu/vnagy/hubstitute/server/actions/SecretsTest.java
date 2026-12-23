@@ -22,8 +22,8 @@ import org.kohsuke.github.GHRepositoryPublicKey;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Actions secrets (DESIGN.md §8): encrypted by the client for the repository's or organisation's
- * public key, never returned.
+ * Actions secrets: encrypted by the client for the repository's or organisation's public key, never
+ * returned.
  */
 class SecretsTest extends IntegrationTest {
 

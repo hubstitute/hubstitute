@@ -11,11 +11,11 @@ import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Jobs reach hubstitute at {@code server-host-alias} with git and curl too (DESIGN.md §8, "The
- * server's host name in jobs"), which resolve every {@code *.localhost} name to loopback themselves
- * and never read the {@code /etc/hosts} entry. Subclasses put hubstitute's external URL on a port
- * nothing answers at on {@code 127.0.0.1}: a {@link ServicePort} on {@code 127.0.0.2}, as a
- * Kubernetes service or an ingress in front of the pod.
+ * Jobs reach hubstitute at {@code server-host-alias} with git and curl too, which resolve every
+ * {@code *.localhost} name to loopback themselves and never read the {@code /etc/hosts} entry.
+ * Subclasses put hubstitute's external URL on a port nothing answers at on {@code 127.0.0.1}: a
+ * {@link ServicePort} on {@code 127.0.0.2}, as a Kubernetes service or an ingress in front of the
+ * pod.
  */
 abstract class ServerHostAliasTestSupport extends ActTest {
 

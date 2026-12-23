@@ -19,9 +19,9 @@ public class Users {
   }
 
   /**
-   * Creates the user. The first OIDC login with that login claims it (DESIGN.md §5). Like GitHub
-   * Enterprise Server, hubstitute normalises the login: {@code octo_cat} becomes {@code octo-cat}.
-   * Suspending users isn't supported.
+   * Creates the user. The first OIDC login with that login claims it. Like GitHub Enterprise
+   * Server, hubstitute normalises the login: {@code octo_cat} becomes {@code octo-cat}. Suspending
+   * users isn't supported.
    */
   @Transactional
   public Account create(String login, String email, boolean suspended) {

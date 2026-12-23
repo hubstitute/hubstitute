@@ -15,9 +15,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * At startup, hubstitute deletes the directories of repositories that don't exist (DESIGN.md §6),
- * and leaves everything else alone. Its own application and database, so that no other test's
- * repositories are involved.
+ * At startup, hubstitute deletes the directories of repositories that don't exist, and leaves
+ * everything else alone. Its own application and database, so that no other test's repositories are
+ * involved.
  */
 @Testcontainers
 class RepositorySweepTest {

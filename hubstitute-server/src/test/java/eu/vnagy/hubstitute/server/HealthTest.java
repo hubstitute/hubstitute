@@ -27,7 +27,7 @@ class HealthTest extends IntegrationTest {
   @Test
   void actuatorIsNotExposedUnderItsDefaultPath() {
     // /actuator/... would clash with the git URL of a repository named "health", owned by a user
-    // named "actuator". Management endpoints live under /_hubstitute (DESIGN.md §9).
+    // named "actuator". Management endpoints live under /_hubstitute.
     assertThat(api().get("/actuator/health").status()).isEqualTo(404);
   }
 }

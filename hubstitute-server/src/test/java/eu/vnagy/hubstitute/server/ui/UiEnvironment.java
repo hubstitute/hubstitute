@@ -23,7 +23,7 @@ import org.testcontainers.utility.MountableFile;
  * the port to the host (through Testcontainers' {@code host.testcontainers.internal}). Logging in
  * needs Web Crypto (PKCE), which browsers only offer to secure origins, and localhost is one. It
  * sees Keycloak as {@code keycloak}, which is the issuer. hubstitute, in the test JVM, fetches
- * Keycloak's keys through the mapped port, as the compose quickstart does (DESIGN.md §5).
+ * Keycloak's keys through the mapped port, as the compose quickstart does.
  */
 final class UiEnvironment {
 

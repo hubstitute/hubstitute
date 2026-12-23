@@ -15,14 +15,14 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * A GitHub account: a user (phase 1) or an organisation (phase 2).
+ * A GitHub account: a user or an organisation.
  *
  * <p>Logins are unique case-insensitively, as on GitHub. {@code loginKey} holds the lower-cased
  * login, so that uniqueness and lookups don't depend on database-specific collations.
  *
- * <p>Users created from an OIDC token are keyed by issuer and subject (DESIGN.md §5). Users that a
- * site admin created ({@code POST /admin/users}) have no OIDC identity until they first log in.
- * Organisations never have one.
+ * <p>Users created from an OIDC token are keyed by issuer and subject. Users that a site admin
+ * created ({@code POST /admin/users}) have no OIDC identity until they first log in. Organisations
+ * never have one.
  */
 @Entity
 @Table(
@@ -44,7 +44,7 @@ public class Account {
 
   /**
    * Numeric, because GitHub's API exposes account IDs as integers. Tables whose IDs the API doesn't
-   * expose as numbers use UUIDs (DESIGN.md §6).
+   * expose as numbers use UUIDs.
    */
   @Id private Long id;
 

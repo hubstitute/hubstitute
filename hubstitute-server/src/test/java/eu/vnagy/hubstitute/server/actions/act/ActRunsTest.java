@@ -23,7 +23,7 @@ import org.kohsuke.github.GHWorkflowRun;
 import org.kohsuke.github.GitHub;
 import tools.jackson.databind.JsonNode;
 
-/** Workflows really run, with act (DESIGN.md §8, phase 7's "done when"). */
+/** Workflows really run, with act. */
 @EnabledIf(value = ActTest.ENABLED, disabledReason = "the executor-act suite's")
 class ActRunsTest extends ActTest {
 

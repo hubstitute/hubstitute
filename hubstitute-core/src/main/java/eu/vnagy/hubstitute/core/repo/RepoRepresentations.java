@@ -174,7 +174,7 @@ public class RepoRepresentations {
         null);
   }
 
-  /** Where to clone from over smart HTTP (DESIGN.md §7). */
+  /** Where to clone from over smart HTTP. */
   /**
    * The repository as GitHub's {@code repository} schema has it (e.g. a pull request's {@code
    * head.repo}): the same as {@link #full}, without what only the full representation has.

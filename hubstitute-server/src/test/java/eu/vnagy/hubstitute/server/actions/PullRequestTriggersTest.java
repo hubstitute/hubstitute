@@ -12,9 +12,9 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The {@code pull_request} trigger (DESIGN.md §8), in the main suite: runs stay {@code queued}.
- * Runs are for the pull request's merge commit, {@code refs/pull/N/merge}, which hubstitute keeps
- * up to date; their titles show parts of the payload.
+ * The {@code pull_request} trigger, in the main suite: runs stay {@code queued}. Runs are for the
+ * pull request's merge commit, {@code refs/pull/N/merge}, which hubstitute keeps up to date; their
+ * titles show parts of the payload.
  */
 @DisabledIf(
     value = eu.vnagy.hubstitute.server.actions.act.ActTest.ENABLED,

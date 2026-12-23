@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Issues: create, get and update (DESIGN.md §5, "Issues (v1)"). Listing is in {@link
- * IssueListTest}, comments in {@link IssueCommentsTest}.
+ * Issues: create, get and update. Listing is in {@link IssueListTest}, comments in {@link
+ * IssueCommentsTest}.
  */
 class IssuesTest extends IntegrationTest {
 

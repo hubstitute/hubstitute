@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * GitHub Apps, their installations and installation tokens (DESIGN.md §5, "GitHub Apps").
+ * GitHub Apps, their installations and installation tokens.
  *
  * <p>Site admins register and install apps over the admin API. An app authenticates with its JWT
  * ({@link AppJwtAuthentication}) to see itself and its installations and to mint installation

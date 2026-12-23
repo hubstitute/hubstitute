@@ -15,7 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-/** {@code POST /admin/organizations} (DESIGN.md §5). */
+/** {@code POST /admin/organizations}. */
 class AdminOrganizationsTest extends IntegrationTest {
 
   private Bootstrap bootstrap;

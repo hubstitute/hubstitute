@@ -68,7 +68,7 @@ export function Runs() {
 
 /**
  * The runs an issue's or pull request's events triggered. GitHub's API can't tell, so this is
- * hubstitute's own endpoint (DESIGN.md §9).
+ * hubstitute's own endpoint.
  */
 export function IssueRuns({ number }: { number: number }) {
   const api = useRepoApi()

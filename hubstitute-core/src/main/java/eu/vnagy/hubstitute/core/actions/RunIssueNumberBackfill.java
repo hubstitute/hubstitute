@@ -16,8 +16,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Liquibase change {@code 0014-run-issue-number-backfill}: gives runs from before {@code
- * workflow_run.issue_number} existed their issue's number, from their event payload (DESIGN.md §8).
- * Plain SQL can't read JSON in a database-independent way.
+ * workflow_run.issue_number} existed their issue's number, from their event payload. Plain SQL
+ * can't read JSON in a database-independent way.
  */
 public class RunIssueNumberBackfill implements CustomTaskChange {
 

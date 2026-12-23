@@ -14,7 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** {@code POST}/{@code DELETE /admin/users/{username}/authorizations} (DESIGN.md §5). */
+/** {@code POST}/{@code DELETE /admin/users/{username}/authorizations}. */
 class ImpersonationTokensTest extends IntegrationTest {
 
   private Bootstrap bootstrap;

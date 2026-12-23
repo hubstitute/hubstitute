@@ -17,7 +17,7 @@ import java.time.Instant;
 @Table(name = "issue_comment")
 public class IssueComment {
 
-  /** Numeric, because GitHub's API exposes comment IDs as integers (DESIGN.md §6). */
+  /** Numeric, because GitHub's API exposes comment IDs as integers. */
   @Id private Long id;
 
   @Version private Instant version;

@@ -10,7 +10,7 @@ metadata:
     {{- include "hubstitute.labels" . | nindent 4 }}
 spec:
   replicas: 1
-  # One instance on the data (DESIGN.md §1): never two at once.
+  # One instance on the data: never two at once.
   strategy:
     type: Recreate
   selector:

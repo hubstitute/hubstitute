@@ -22,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
  * directly or transitively.
  *
  * <p>The full GitHub description has around 850 paths. hubstitute generates code from, and
- * validates responses against, only the operations it implements. See DESIGN.md §4.
+ * validates responses against, only the operations it implements.
  *
  * <p>Usage: {@code OpenApiTrimmer <spec.json> <operations.txt> <output.json>}. The operations file
  * holds one {@code operationId} per line. Blank lines and lines starting with {@code #} are

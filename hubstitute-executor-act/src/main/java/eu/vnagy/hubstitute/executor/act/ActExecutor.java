@@ -36,8 +36,8 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Runs workflows with nektos/act (DESIGN.md §8). act runs as a process next to hubstitute; it
- * starts the job containers through the container runtime's socket.
+ * Runs workflows with nektos/act. act runs as a process next to hubstitute; it starts the job
+ * containers through the container runtime's socket.
  *
  * <p>For a run, the executor clones the repository from hubstitute at the run's commit, resolves
  * the workflow's actions from hubstitute too, or from the fallback server for those it doesn't have

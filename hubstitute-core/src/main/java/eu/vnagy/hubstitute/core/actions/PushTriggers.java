@@ -35,9 +35,9 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The {@code push} trigger (DESIGN.md §8): pushed branches and tags run the workflows of the pushed
- * commit whose filters match, with GitHub's push payload. Deletions run nothing, and neither does
- * what a workflow's {@code GITHUB_TOKEN} pushes.
+ * The {@code push} trigger: pushed branches and tags run the workflows of the pushed commit whose
+ * filters match, with GitHub's push payload. Deletions run nothing, and neither does what a
+ * workflow's {@code GITHUB_TOKEN} pushes.
  */
 @Component
 class PushTriggers {

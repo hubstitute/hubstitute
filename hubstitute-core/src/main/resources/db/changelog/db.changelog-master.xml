@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Liquibase owns the schema; Ebean's DDL generation is off (DESIGN.md §6).
+  Liquibase owns the schema; Ebean's DDL generation is off.
   Changesets are written by hand. SchemaTest checks that they match the Ebean model.
 -->
 <databaseChangeLog

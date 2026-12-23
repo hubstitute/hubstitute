@@ -25,9 +25,8 @@ import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GitHub;
 
 /**
- * Phase 5's "done when" (DESIGN.md §12): issues and comments through a real client, {@code
- * hub4j/github-api}, with a hubstitute token, including list filters and pagination that follows
- * {@code Link} headers.
+ * Issues and comments through a real client, {@code hub4j/github-api}, with a hubstitute token,
+ * including list filters and pagination that follows {@code Link} headers.
  */
 class IssuesClientTest extends IntegrationTest {
 

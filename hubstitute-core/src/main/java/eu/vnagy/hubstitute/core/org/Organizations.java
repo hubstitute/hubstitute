@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Organisations and their memberships (DESIGN.md §5).
+ * Organisations and their memberships.
  *
  * <p>Who may do what, as on GitHub: anyone may read an organisation; members may read memberships;
  * owners manage them. Site admins may do everything an owner may.
@@ -82,7 +82,7 @@ public class Organizations {
 
   /**
    * Owners and site admins see an organisation's private details. A workflow's {@code GITHUB_TOKEN}
-   * doesn't, whoever its actor is: it works for its run's repository only (DESIGN.md §5).
+   * doesn't, whoever its actor is: it works for its run's repository only.
    */
   @Transactional(readOnly = true)
   public boolean canAdminister(Account org, AuthenticatedAccount caller) {

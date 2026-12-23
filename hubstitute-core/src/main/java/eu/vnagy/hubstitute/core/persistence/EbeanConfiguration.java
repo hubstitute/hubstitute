@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Ebean on Spring's data source and Spring's transactions (DESIGN.md §6).
+ * Ebean on Spring's data source and Spring's transactions.
  *
  * <ul>
  *   <li>Spring's {@code DataSourceTransactionManager} owns transactions ({@code @Transactional},

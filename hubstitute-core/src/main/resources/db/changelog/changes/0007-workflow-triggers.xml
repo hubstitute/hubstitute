@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-  <!-- A run keeps the event that triggered it, as its webhook payload (DESIGN.md §8). -->
+  <!-- A run keeps the event that triggered it, as its webhook payload. -->
   <changeSet id="0007-workflow-run-event-payload" author="vilmos.nagy">
     <addColumn tableName="workflow_run">
       <column name="event_payload" type="clob"/>
