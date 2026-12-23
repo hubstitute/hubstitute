@@ -3,7 +3,7 @@
 `github/` holds a pinned, unmodified copy of GitHub's OpenAPI description of the REST API, from
 [`github/rest-api-description`](https://github.com/github/rest-api-description). It's MIT
 licensed (© 2020 GitHub); its licence notice is kept next to it in
-[`github/LICENSE.md`](github/LICENSE.md). See DESIGN.md §2 and §4.
+[`github/LICENSE.md`](github/LICENSE.md).
 
 | | |
 |---|---|
@@ -15,7 +15,7 @@ licensed (© 2020 GitHub); its licence notice is kept next to it in
 GitHub Enterprise Server's description is only there for the GHES-only endpoints hubstitute uses
 for bootstrapping (site-admin users, organisations and tokens, the OAuth Authorizations API).
 Those are listed in [`operations-ghes.txt`](operations-ghes.txt); everything else comes from
-api.github.com's description, listed in [`operations.txt`](operations.txt). See DESIGN.md §4.
+api.github.com's description, listed in [`operations.txt`](operations.txt).
 
 The build never uses the whole file. `hubstitute-openapi-trimmer` cuts it down to the operations
 listed in [`operations.txt`](operations.txt), plus every component they reference, and code is

@@ -1,8 +1,10 @@
 # hubstitute
 
 A clean-room GitHub REST API emulator. [DESIGN.md](DESIGN.md) is the source of truth for
-architecture, decisions, open questions and implementation phases. Read it before changing
-anything. If a change contradicts it, update DESIGN.md in the same change, or ask first.
+architecture and decisions; [ROADMAP.md](ROADMAP.md) has what's next and the open questions.
+Read DESIGN.md before changing anything. If a change contradicts it, update DESIGN.md in the same
+change, or ask first. Don't refer to DESIGN.md (or ROADMAP.md) from code, tests or build files:
+it changes often.
 
 ## Public, generic project
 
@@ -16,7 +18,7 @@ Allowed sources: GitHub's public docs, the vendored MIT-licensed `github/rest-ap
 spec, and behaviour observed against the real GitHub API. Never copy code, schemas or fixtures
 from other GitHub emulators, mock servers or reimplementations (including Gitea/Forgejo). When
 behaviour is unknown, choose the simplest reasonable behaviour and document it in the test that
-covers it. See DESIGN.md §2.
+covers it.
 
 ## Tests
 

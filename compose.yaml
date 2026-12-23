@@ -1,5 +1,5 @@
 # Quickstart: hubstitute with PostgreSQL and Keycloak, its realm from deploy/keycloak.
-# See README.md, "Running locally".
+# See CONTRIBUTING.md, "Running locally".
 #
 #   mvn package -DskipTests
 #   docker compose up --build
