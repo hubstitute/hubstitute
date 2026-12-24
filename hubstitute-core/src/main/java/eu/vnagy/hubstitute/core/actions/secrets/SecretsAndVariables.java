@@ -278,7 +278,8 @@ public class SecretsAndVariables {
     return switch (value.getVisibility()) {
       case ALL -> true;
       case PRIVATE -> repo.isPrivate();
-      case SELECTED -> value.getRepositories().stream().anyMatch(r -> r.getId() == repo.getId());
+      case SELECTED ->
+          value.getRepositories().stream().anyMatch(r -> r.getId().equals(repo.getId()));
     };
   }
 

@@ -266,6 +266,34 @@ class SecretsTest extends IntegrationTest {
         "missing_field");
   }
 
+  /**
+   * A selected repository is matched by its ID's value, whatever its size: IDs above 127 are where
+   * comparing boxed IDs by reference stops working.
+   */
+  @Test
+  void aSelectedRepositoryWithALargeIdGetsTheSecret() {
+    String name = "large-id";
+    long large = orgRepo(name);
+    for (int i = 1; large <= 127; i++) {
+      name = "large-id-" + i;
+      large = orgRepo(name);
+    }
+    String secrets = "/orgs/" + org + "/actions/secrets";
+    JsonNode key = api().get(secrets + "/public-key", owner).json();
+
+    Api.Response created =
+        api()
+            .put(
+                secrets + "/SELECTED",
+                orgSecret(key, "s", "selected", List.of(large)),
+                bearer(owner));
+    assertThat(created.status()).as(created.body()).isEqualTo(201);
+
+    assertThat(selected(secrets + "/SELECTED")).containsExactly(large);
+    assertThat(orgSecretsOf(name)).containsExactly("SELECTED");
+    assertThat(orgSecretsOf("example-repo")).isEmpty();
+  }
+
   private long orgRepo(String name) {
     Api.Response created = api().post("/orgs/" + org + "/repos", json("name", name), bearer(owner));
     assertThat(created.status()).as(created.body()).isEqualTo(201);
