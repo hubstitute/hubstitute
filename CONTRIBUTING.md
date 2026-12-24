@@ -112,3 +112,11 @@ host, network, where jobs reach hubstitute, the action fallback) are in DESIGN.m
 provider, and executor-act with a Docker-in-Docker sidecar. `deploy/kind/quickstart.sh` brings it
 up on kind and runs a workflow that calls a service in another namespace; see
 [deploy/kind/README.md](deploy/kind/README.md).
+
+CI publishes the image (amd64 and arm64) and the chart to quay.io: from `main` as `edge` (the image
+also as `sha-<commit>`, the chart as `<version>-edge.<run>`), from a `vX.Y.Z` tag as `X.Y.Z`. The
+chart's default image tag is its appVersion.
+
+```bash
+helm install hubstitute oci://quay.io/hubstitute/charts/hubstitute --devel -f my-values.yaml  # newest edge
+```

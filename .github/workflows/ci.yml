@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - 'main'
+    tags:
+      - 'v*'
   pull_request:
 
 permissions:
@@ -46,3 +48,97 @@ jobs:
         uses: jjmrocha/jacoco-summary@v1.1.1
         with:
           jacoco-csv-file: hubstitute-coverage/target/site/jacoco/jacoco.csv
+      # What the image is built from: the server jar and the executors' jars.
+      - name: Upload the image's inputs
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-inputs
+          path: |
+            hubstitute-server/target/hubstitute-server-*.jar
+            hubstitute-server/target/executors/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Pushes the image and the Helm chart to quay.io: from main as `edge` (the image also as
+  # `sha-<commit>`, the chart as `<version>-edge.<run>`), from a `vX.Y.Z` tag as `X.Y.Z`. Needs the
+  # QUAY_USERNAME and QUAY_TOKEN secrets (a robot account of the quay.io organization); without
+  # them, it only checks the chart and builds the image.
+  publish:
+    name: Publish
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: quay.io/hubstitute/hubstitute
+      CHARTS: oci://quay.io/hubstitute/charts
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download the image's inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: image-inputs
+          path: hubstitute-server/target
+      - name: Versions
+        id: versions
+        env:
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+        run: |
+          chart=$(sed -n 's/^version: *//p' deploy/helm/hubstitute/Chart.yaml)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "chart=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "app=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "chart=${chart}-edge.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "app=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$QUAY_USERNAME" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::QUAY_USERNAME isn't set: nothing is pushed to quay.io"
+          fi
+      - uses: azure/setup-helm@v5
+      - name: Check the chart
+        run: |
+          helm lint deploy/helm/hubstitute
+          helm template hubstitute deploy/helm/hubstitute > /dev/null
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to quay.io
+        if: steps.versions.outputs.push == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_TOKEN }}
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=edge,branch=main
+            type=sha,prefix=sha-,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - name: Build and push the image
+        uses: docker/build-push-action@v7
+        with:
+          context: hubstitute-server
+          platforms: linux/amd64,linux/arm64
+          push: ${{ steps.versions.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Push the chart
+        if: steps.versions.outputs.push == 'true'
+        env:
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_TOKEN: ${{ secrets.QUAY_TOKEN }}
+        run: |
+          echo "$QUAY_TOKEN" | helm registry login quay.io --username "$QUAY_USERNAME" --password-stdin
+          helm package deploy/helm/hubstitute --destination target/charts \
+            --version "${{ steps.versions.outputs.chart }}" --app-version "${{ steps.versions.outputs.app }}"
+          helm push target/charts/hubstitute-*.tgz "$CHARTS"

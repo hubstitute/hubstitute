@@ -285,3 +285,5 @@ the test releases it. Gates control, polling observes: tests never sleep.
   external), optionally a development OIDC provider, and for act a privileged Docker-in-Docker
   native sidecar; jobs share the pod's network and DNS, so they reach cluster services by name.
   `deploy/kind/quickstart.sh` brings it up on kind.
+- **Publishing:** CI pushes the image (amd64 and arm64) and the chart to quay.io: `edge` and
+  `sha-<commit>` from `main`, `X.Y.Z` from `vX.Y.Z` tags; the chart's appVersion is the image tag.

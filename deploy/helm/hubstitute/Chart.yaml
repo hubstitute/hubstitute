@@ -6,4 +6,5 @@ description: >-
   Docker-in-Docker sidecar for workflow runs.
 type: application
 version: 0.1.0
-appVersion: "0.1.0-SNAPSHOT"
+# The image tag; CI sets it when it publishes the chart.
+appVersion: "edge"

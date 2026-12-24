@@ -1,9 +1,11 @@
 # hubstitute's Helm chart. See deploy/kind/README.md for a quickstart.
 
 image:
-  # Built with `mvn package && docker build -t hubstitute hubstitute-server`.
-  repository: hubstitute
-  tag: latest
+  # Published by CI: `edge` and `sha-<commit>` from main, `X.Y.Z` from releases. A local build:
+  # `mvn package && docker build -t hubstitute hubstitute-server`.
+  repository: quay.io/hubstitute/hubstitute
+  # Empty: the chart's appVersion.
+  tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
