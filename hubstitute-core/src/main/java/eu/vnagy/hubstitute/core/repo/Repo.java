@@ -121,6 +121,18 @@ public class Repo {
   @Column(nullable = false, length = 30)
   private String mergeCommitMessage = "PR_TITLE";
 
+  /** Whether events start workflow runs, and runs may be dispatched or re-run. */
+  @Column(nullable = false)
+  private boolean actionsEnabled = true;
+
+  /** Which actions and reusable workflows may run: stored and returned, not enforced. */
+  @Column(nullable = false, length = 20)
+  private String allowedActions = "all";
+
+  /** Whether actions must be pinned to a full commit SHA: stored and returned, not enforced. */
+  @Column(nullable = false)
+  private boolean shaPinningRequired;
+
   /**
    * The number the last issue got. Issues and pull requests share one sequence per repository;
    * {@link RepoRepository#nextIssueNumber} counts it up without touching the repository's metadata.
@@ -251,6 +263,30 @@ public class Repo {
 
   public void setTemplate(boolean isTemplate) {
     this.isTemplate = isTemplate;
+  }
+
+  public boolean isActionsEnabled() {
+    return actionsEnabled;
+  }
+
+  public void setActionsEnabled(boolean actionsEnabled) {
+    this.actionsEnabled = actionsEnabled;
+  }
+
+  public String getAllowedActions() {
+    return allowedActions;
+  }
+
+  public void setAllowedActions(String allowedActions) {
+    this.allowedActions = allowedActions;
+  }
+
+  public boolean isShaPinningRequired() {
+    return shaPinningRequired;
+  }
+
+  public void setShaPinningRequired(boolean shaPinningRequired) {
+    this.shaPinningRequired = shaPinningRequired;
   }
 
   public boolean isArchived() {

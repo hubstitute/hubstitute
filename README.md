@@ -17,7 +17,7 @@ workflow runs. Point a GitHub client at it, and test or develop without github.c
   smart HTTP; contents, Git Data, commits and compare; issues, comments and labels; pull requests
   with merge, squash and rebase; releases and assets; Actions: workflows, dispatch and the
   `issues`, `issue_comment`, `push` and `pull_request` triggers, runs, jobs, logs, cancel,
-  re-runs, secrets and variables. The full list is in
+  re-runs, secrets and variables, turning Actions off and on per repository. The full list is in
   [openapi/operations.txt](openapi/operations.txt) and
   [openapi/operations-ghes.txt](openapi/operations-ghes.txt).
 - **Workflows really run**, with [act](https://github.com/nektos/act): actions come from

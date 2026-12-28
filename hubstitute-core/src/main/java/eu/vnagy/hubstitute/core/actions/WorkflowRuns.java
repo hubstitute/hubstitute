@@ -54,6 +54,11 @@ import tools.jackson.databind.node.ObjectNode;
  * one, with a {@code GITHUB_TOKEN} minted for it; the executor then drives it through {@link
  * RunProgress}. Reading takes read access to the repository, dispatching and cancelling push
  * access.
+ *
+ * <p>While Actions is disabled for a repository, events start no runs: {@link #trigger} and {@link
+ * #triggerAt}, which every event goes through, drop them, so enabling Actions again doesn't start
+ * runs for what happened meanwhile. Dispatching and re-running are refused. Runs that exist go on
+ * as they would, and may still be cancelled.
  */
 @Service
 public class WorkflowRuns {
@@ -167,6 +172,7 @@ public class WorkflowRuns {
       String owner, String name, String workflowId, AuthenticatedAccount caller, JsonNode body) {
     Repos.Visible visible = repos.requireWrite(owner, name, caller);
     Repo repo = visible.repo();
+    ActionsPermissions.requireEnabled(repo);
     Workflow workflow = workflows.get(repo, workflowId).workflow();
     if (body == null || !body.isObject()) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Problems parsing JSON");
@@ -216,7 +222,7 @@ public class WorkflowRuns {
       long actorId,
       ObjectNode payload) {
     Optional<RunHead> head = defaultHead(repo);
-    if (head.isEmpty()) {
+    if (head.isEmpty() || !repo.isActionsEnabled()) {
       return List.of();
     }
     Map<String, String> files = workflows.files(repo.getId(), head.get().sha()).orElseThrow();
@@ -265,6 +271,9 @@ public class WorkflowRuns {
       RunHead head,
       Predicate<Map<?, ?>> filter,
       PullRequest pullRequest) {
+    if (!repo.isActionsEnabled()) {
+      return List.of();
+    }
     Map<String, String> files =
         new java.util.TreeMap<>(workflows.files(repo.getId(), head.sha()).orElse(Map.of()));
     Account actor = accounts.findById(actorId).orElseThrow();
@@ -542,7 +551,9 @@ public class WorkflowRuns {
    */
   @Transactional
   public void rerun(String owner, String name, String runId, AuthenticatedAccount caller) {
-    WorkflowRun run = run(repos.requireWrite(owner, name, caller).repo(), runId);
+    Repo repo = repos.requireWrite(owner, name, caller).repo();
+    WorkflowRun run = run(repo, runId);
+    ActionsPermissions.requireEnabled(repo);
     if (!run.isCompleted()) {
       throw new ApiException(HttpStatus.FORBIDDEN, "This workflow run is not completed.");
     }

@@ -1,14 +1,18 @@
 package eu.vnagy.hubstitute.core.actions;
 
 import eu.vnagy.hubstitute.core.api.ApiException;
+import eu.vnagy.hubstitute.core.api.ApiUrls;
 import eu.vnagy.hubstitute.core.api.Paginator;
 import eu.vnagy.hubstitute.core.auth.AuthenticatedAccount;
 import eu.vnagy.hubstitute.core.git.GitStorage;
 import eu.vnagy.hubstitute.core.github.model.ActionsListJobsForWorkflowRunAttempt200Response;
 import eu.vnagy.hubstitute.core.github.model.ActionsListRepoWorkflows200Response;
 import eu.vnagy.hubstitute.core.github.model.ActionsListWorkflowRunsForRepo200Response;
+import eu.vnagy.hubstitute.core.github.model.ActionsRepositoryPermissions;
+import eu.vnagy.hubstitute.core.github.model.AllowedActions;
 import eu.vnagy.hubstitute.core.github.model.Job;
 import eu.vnagy.hubstitute.core.github.model.WorkflowDispatchResponse;
+import eu.vnagy.hubstitute.core.repo.Repo;
 import eu.vnagy.hubstitute.core.repo.Repos;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -20,12 +24,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** GitHub Actions: workflows, their runs, jobs and logs. */
+/** GitHub Actions: a repository's permissions, workflows, their runs, jobs and logs. */
 @RestController
 public class ActionsController {
 
@@ -37,6 +42,8 @@ public class ActionsController {
   private final GitStorage storage;
   private final ActionsRepresentations representations;
   private final Paginator paginator;
+  private final ActionsPermissions permissions;
+  private final ApiUrls urls;
 
   public ActionsController(
       Repos repos,
@@ -44,13 +51,47 @@ public class ActionsController {
       WorkflowRuns runs,
       GitStorage storage,
       ActionsRepresentations representations,
-      Paginator paginator) {
+      Paginator paginator,
+      ActionsPermissions permissions,
+      ApiUrls urls) {
     this.repos = repos;
     this.workflows = workflows;
     this.runs = runs;
     this.storage = storage;
     this.representations = representations;
     this.paginator = paginator;
+    this.permissions = permissions;
+    this.urls = urls;
+  }
+
+  /**
+   * {@code actions/get-github-actions-permissions-repository}: {@code selected_actions_url} only
+   * for {@code selected}, as GitHub documents it.
+   */
+  @GetMapping(REPO + "/permissions")
+  public ActionsRepositoryPermissions getPermissions(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @AuthenticationPrincipal AuthenticatedAccount caller) {
+    Repo found = permissions.get(owner, repo, caller);
+    AllowedActions allowed = AllowedActions.fromValue(found.getAllowedActions());
+    String selectedUrl =
+        allowed == AllowedActions.SELECTED
+            ? urls.api("/repos/" + found.getFullName() + "/actions/permissions/selected-actions")
+            : null;
+    return new ActionsRepositoryPermissions(
+        found.isActionsEnabled(), allowed, selectedUrl, found.isShaPinningRequired());
+  }
+
+  /** {@code actions/set-github-actions-permissions-repository} */
+  @PutMapping(REPO + "/permissions")
+  public ResponseEntity<Void> setPermissions(
+      @PathVariable String owner,
+      @PathVariable String repo,
+      @RequestBody(required = false) JsonNode body,
+      @AuthenticationPrincipal AuthenticatedAccount caller) {
+    permissions.set(owner, repo, caller, body);
+    return ResponseEntity.noContent().build();
   }
 
   /** {@code actions/list-repo-workflows} */
