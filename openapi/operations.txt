@@ -68,6 +68,8 @@ actions/list-jobs-for-workflow-run
 actions/list-jobs-for-workflow-run-attempt
 actions/get-job-for-workflow-run
 actions/download-job-logs-for-workflow-run
+actions/get-github-actions-permissions-repository
+actions/set-github-actions-permissions-repository
 actions/get-repo-public-key
 actions/list-repo-secrets
 actions/get-repo-secret

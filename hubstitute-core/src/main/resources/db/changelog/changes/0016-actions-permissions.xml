@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- A repository's Actions permissions. Existing repositories keep Actions enabled. -->
+  <changeSet id="0016-actions-permissions" author="vilmos.nagy">
+    <addColumn tableName="repository">
+      <column name="actions_enabled" type="boolean" defaultValueBoolean="true">
+        <constraints nullable="false"/>
+      </column>
+      <column name="allowed_actions" type="varchar(20)" defaultValue="all">
+        <constraints nullable="false"/>
+      </column>
+      <column name="sha_pinning_required" type="boolean" defaultValueBoolean="false">
+        <constraints nullable="false"/>
+      </column>
+    </addColumn>
+  </changeSet>
+
+</databaseChangeLog>

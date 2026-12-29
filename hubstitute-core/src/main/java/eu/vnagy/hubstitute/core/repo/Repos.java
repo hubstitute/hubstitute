@@ -323,7 +323,12 @@ public class Repos {
     return granted;
   }
 
-  private Visible requireAdmin(String ownerLogin, String name, AuthenticatedAccount caller) {
+  /**
+   * A repository the caller administers. Without credentials {@code 401}; with less access {@code
+   * 403}.
+   */
+  @Transactional(readOnly = true)
+  public Visible requireAdmin(String ownerLogin, String name, AuthenticatedAccount caller) {
     Visible visible = get(ownerLogin, name, caller);
     if (!visible.permission().atLeast(RepoPermission.ADMIN)) {
       if (caller == null) {

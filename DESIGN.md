@@ -178,6 +178,13 @@ GitHub's side: logins, IDs, organisations, memberships, tokens.
   `edited`, `closed`), which runs on `refs/pull/N/merge`, a merge commit hubstitute keeps up to
   date (none, and no run, on conflicts). Payloads are GitHub's webhook payloads. Deleting a ref runs
   nothing. `pull_request_target` isn't modelled.
+- **Actions permissions** of a repository, for its admins: `enabled` (new repositories have it)
+  and `allowed_actions` and `sha_pinning_required`, which are stored and returned but not enforced.
+  While Actions is disabled, events start no runs: they're dropped where every event becomes runs,
+  so enabling Actions again runs nothing for them. Dispatches and re-runs are `422`, "Actions has
+  been disabled for this repository." (GitHub's message for a disabled account, worded for a
+  repository). Runs that exist go on, and may be cancelled; GitHub's docs don't say. No
+  organisation-level permissions.
 - **Display titles:** `run-name` is evaluated with the part of GitHub's expression language it
   needs (the `github` and `inputs` contexts, operators, `format`, `contains`, `startsWith`,
   `endsWith`, `toJSON`); a title that fails to evaluate falls back to the event's default.
